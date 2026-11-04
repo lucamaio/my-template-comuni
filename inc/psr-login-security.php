@@ -59,6 +59,95 @@ function psr_login_auth_network_gate($user, $username = '', $password = '') {
 add_filter('authenticate', 'psr_login_auth_network_gate', 98, 3);
 add_filter('authenticate', 'psr_login_auth_network_gate', PHP_INT_MAX, 3);
 
+
+/**
+ * PSR Login CAPTCHA leggero (solo wp-login.php, azione login).
+ * La soluzione di un'operazione aritmetica e' anti-spam, NON una difesa contro
+ * bot avanzati. Non rimuovere OTP, rate-limit o controlli IP.
+ * Interruttore facoltativo solo sul server: PSR_LOGIN_CAPTCHA_ENABLED=false.
+ */
+function psr_login_captcha_enabled() {
+    return !defined('PSR_LOGIN_CAPTCHA_ENABLED') || (bool) PSR_LOGIN_CAPTCHA_ENABLED;
+}
+function psr_login_captcha_native_login() {
+    $script = basename((string) parse_url((string)($_SERVER['SCRIPT_NAME'] ?? ''), PHP_URL_PATH));
+    $action = $_REQUEST['action'] ?? 'login';
+    return $script === 'wp-login.php' && is_string($action) && ($action === '' || $action === 'login');
+}
+function psr_login_captcha_challenge($a, $b, $timestamp, $random) {
+    $payload = implode(':', array((int)$a, (int)$b, (int)$timestamp, (string)$random));
+    $signature = hash_hmac('sha256', 'psr-login-captcha-v1|' . $payload, wp_salt('auth'));
+    return base64_encode($payload . ':' . $signature);
+}
+function psr_login_captcha_form() {
+    if (!psr_login_captcha_enabled() || !psr_login_captcha_native_login()) { return; }
+    try {
+        $a = random_int(2, 9);
+        $b = random_int(2, 9);
+        $salt = bin2hex(random_bytes(12));
+    } catch (Throwable $e) {
+        // Non offrire un CAPTCHA che il server non puo' firmare.
+        echo '<p class="message">Verifica antispam temporaneamente non disponibile.</p>';
+        return;
+    }
+    $token = psr_login_captcha_challenge($a, $b, time(), $salt);
+    echo '<div class="psr-login-captcha">';
+    echo '<span class="psr-captcha-eyebrow">VERIFICA ANTISPAM</span>';
+    echo '<label for="psr_login_captcha_answer">Quanto fa <strong>' . (int)$a . ' + ' . (int)$b . '</strong>?</label>';
+    echo '<div class="psr-captcha-answer"><input type="text" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" name="psr_login_captcha_answer" id="psr_login_captcha_answer" required autocomplete="off" aria-describedby="psr-captcha-help" placeholder="Risultato"></div>';
+    echo '<span id="psr-captcha-help" class="psr-captcha-help">Una semplice verifica per ridurre gli accessi automatici.</span>';
+    echo '<input type="hidden" name="psr_login_captcha_token" value="' . esc_attr($token) . '">';
+    echo '<div class="psr-captcha-trap" aria-hidden="true"><label for="psr_login_captcha_contact">Lascia vuoto questo campo</label><input type="text" tabindex="-1" autocomplete="off" name="psr_login_captcha_contact" id="psr_login_captcha_contact" value=""></div>';
+    echo '</div>';
+}
+add_action('login_form', 'psr_login_captcha_form');
+/** Pure verifier: tokens are bound to this WordPress site's auth salt, not to a spoofable header. */
+function psr_login_captcha_token_valid($token, $answer, $at = null) {
+    if (!is_string($token) || strlen($token) < 90 || strlen($token) > 180
+        || !is_string($answer) || !preg_match('/^[0-9]{1,2}$/D', $answer)) { return false; }
+    $decoded = base64_decode($token, true);
+    if (!is_string($decoded)) { return false; }
+    $parts = explode(':', $decoded);
+    if (count($parts) !== 5) { return false; }
+    list($a, $b, $timestamp, $random, $signature) = $parts;
+    if (!preg_match('/^[2-9]$/D', $a) || !preg_match('/^[2-9]$/D', $b)
+        || !preg_match('/^[0-9]{10,11}$/D', $timestamp)
+        || !preg_match('/^[a-f0-9]{24}$/D', $random)
+        || !preg_match('/^[a-f0-9]{64}$/D', $signature)) { return false; }
+    $now = $at === null ? time() : (int)$at;
+    // 10 minuti di validita', piccola tolleranza per variazioni d'orologio.
+    if ((int)$timestamp > $now + 30 || (int)$timestamp < $now - 600) { return false; }
+    $payload = implode(':', array($a, $b, $timestamp, $random));
+    $expected = hash_hmac('sha256', 'psr-login-captcha-v1|' . $payload, wp_salt('auth'));
+    return hash_equals($expected, $signature) && (int)$answer === ((int)$a + (int)$b);
+}
+function psr_login_captcha_check($user, $username = '', $password = '') {
+    if (!psr_login_captcha_enabled() || !psr_login_captcha_native_login()
+        || strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST'
+        || (defined('WP_CLI') && WP_CLI)) { return $user; }
+    if (is_wp_error($user)) { return $user; }
+    $answer = $_POST['psr_login_captcha_answer'] ?? null;
+    $token = $_POST['psr_login_captcha_token'] ?? null;
+    $trap = $_POST['psr_login_captcha_contact'] ?? '';
+    if (!is_string($answer) || !is_string($token) || !is_string($trap) || $trap !== ''
+        || !psr_login_captcha_token_valid($token, trim($answer))) {
+        return new WP_Error('psr_login_captcha_invalid', 'Verifica antispam non corretta. Risolvi l’operazione e riprova.');
+    }
+    // Un CAPTCHA firmato non puo' essere riutilizzato per molte richieste.
+    $use_key = 'psr_captcha_used_' . hash('sha256', $token);
+    if (get_transient($use_key) !== false) {
+        return new WP_Error('psr_login_captcha_reused', 'Verifica antispam gia\' utilizzata. Ricarica il login e riprova.');
+    }
+    if (!set_transient($use_key, 1, 10 * MINUTE_IN_SECONDS)) {
+        return new WP_Error('psr_login_captcha_unavailable', 'Verifica antispam non disponibile. Riprova.');
+    }
+    return $user;
+}
+// Prima della verifica della password WordPress; l'OTP rimane obbligatorio.
+add_filter('authenticate', 'psr_login_captcha_check', 12, 3);
+
+add_filter('login_headerurl', static function () { return home_url('/'); });
+
 function psr_login_main_admin($user) {
     return $user instanceof WP_User && (int) $user->ID === 1;
 }
@@ -292,6 +381,41 @@ function psr_login_email_can_send($user) {
     return true;
     } finally { foreach(array_reverse($locks) as $lock) { psr_auth_unlock($lock); } }
 }
+/** Dati indicativi della richiesta OTP, senza usare header proxy non attendibili. */
+function psr_login_mail_request_details($timestamp, $ip) {
+    $ua = isset($_SERVER['HTTP_USER_AGENT']) && is_string($_SERVER['HTTP_USER_AGENT'])
+        ? substr($_SERVER['HTTP_USER_AGENT'], 0, 600) : '';
+    if (stripos($ua, 'Android') !== false) { $os = 'Android'; }
+    elseif (stripos($ua, 'iPhone') !== false || stripos($ua, 'iPad') !== false) { $os = 'iOS / iPadOS'; }
+    elseif (stripos($ua, 'Windows') !== false) { $os = 'Windows'; }
+    elseif (stripos($ua, 'Mac OS') !== false || stripos($ua, 'Macintosh') !== false) { $os = 'macOS'; }
+    elseif (stripos($ua, 'Linux') !== false) { $os = 'Linux'; }
+    else { $os = 'Non rilevabile'; }
+    if (stripos($ua, 'Edg/') !== false || stripos($ua, 'Edge/') !== false) { $browser = 'Microsoft Edge'; }
+    elseif (stripos($ua, 'OPR/') !== false || stripos($ua, 'Opera') !== false) { $browser = 'Opera'; }
+    elseif (stripos($ua, 'Firefox/') !== false || stripos($ua, 'FxiOS/') !== false) { $browser = 'Mozilla Firefox'; }
+    elseif (stripos($ua, 'Chrome/') !== false || stripos($ua, 'CriOS/') !== false) { $browser = 'Google Chrome'; }
+    elseif (stripos($ua, 'Safari/') !== false) { $browser = 'Safari'; }
+    else { $browser = 'Non rilevabile'; }
+    $device = stripos($ua, 'iPad') !== false || stripos($ua, 'Tablet') !== false ? 'Tablet'
+        : (stripos($ua, 'Mobile') !== false || stripos($ua, 'iPhone') !== false || stripos($ua, 'Android') !== false ? 'Smartphone' : ($os === 'Non rilevabile' ? 'Non rilevabile' : 'Computer'));
+    $country = '';
+    if ($ip !== '' && function_exists('psr_geo_decision')) {
+        $decision = psr_geo_decision(); // gia' in cache per la stessa richiesta di login
+        $country = isset($decision['country']) && is_string($decision['country']) ? $decision['country'] : '';
+    }
+    if ($country === 'IT') { $country = 'Italia (IT)'; }
+    elseif ($country !== '' && preg_match('/^[A-Z]{2}$/D', $country)) { $country = $country . ' (GeoIP)'; }
+    else { $country = 'Non determinabile'; }
+    return array(
+        'Data e ora (sito)' => function_exists('wp_date') ? wp_date('d/m/Y H:i:s T', $timestamp) : gmdate('d/m/Y H:i:s', $timestamp) . ' UTC',
+        'IP pubblico' => $ip !== '' ? $ip : 'Non disponibile (rete locale/proxy)',
+        'Paese stimato (GeoIP)' => $country,
+        'Tipo dispositivo (indicativo)' => $device,
+        'Sistema operativo (indicativo)' => $os,
+        'Browser (indicativo)' => $browser,
+    );
+}
 /** Emette OTP: salva soltanto HMAC e metadati, non il codice in chiaro. */
 function psr_login_email_issue($user, $ticket, &$pending) {
     $email = psr_login_email_target($user);
@@ -308,11 +432,24 @@ function psr_login_email_issue($user, $ticket, &$pending) {
     $pending['code_expires'] = min($now + 300, (int)($pending['deadline'] ?? ($now + 300)));
     $pending['sent_at'] = $now;
     $subject = '[PSR] Codice di accesso WordPress';
-    $body = "E' stato richiesto l'accesso all'amministrazione WordPress.\n\n";
-    $body .= 'Sito: ' . home_url('/') . "\n";
-    $body .= 'Codice OTP: ' . $code . "\n\n";
-    $body .= "Scade entro 5 minuti ed e' utilizzabile una sola volta.\n";
-    $body .= "Se non sei stato tu, cambia la password e segnala l'evento al responsabile.\n";
+    $ip = psr_login_ip();
+    $info = psr_login_mail_request_details($now, $ip);
+    $body = "PSR SECURITY  |  VERIFICA ACCESSO\n";
+    $body .= "========================================\n\n";
+    $body .= "E' stata richiesta una verifica di accesso all'area riservata.\n\n";
+    $body .= "SITO\n" . home_url('/') . "\n\n";
+    $body .= "CODICE DI VERIFICA\n" . $code . "\n";
+    $body .= "Valido 5 minuti, per un solo utilizzo.\n\n";
+    $body .= "----------------------------------------\n";
+    $body .= "DETTAGLI DELLA RICHIESTA\n";
+    foreach ($info as $label => $value) { $body .= $label . ': ' . $value . "\n"; }
+    $body .= "----------------------------------------\n\n";
+    $body .= "NON HAI RICHIESTO QUESTO CODICE?\n";
+    $body .= "Non comunicarlo a nessuno. Se non riconosci la richiesta,\n";
+    $body .= "cambia la password e informa il gestore del portale.\n\n";
+    $body .= "IP e Paese riguardano la connessione, non la persona.\n";
+    $body .= "Browser, sistema e dispositivo sono indicativi (User-Agent).\n";
+    $body .= "Messaggio automatico PSR - non rispondere.\n";
     $GLOBALS['psr_auth_sensitive_mail']=array('to'=>$email,'subject'=>$subject,'message'=>$body,'headers'=>array('Content-Type: text/plain; charset=UTF-8'));
     try { $sent = wp_mail($email, $subject, $body, array('Content-Type: text/plain; charset=UTF-8')); }
     catch (Throwable $e) { $sent = false; }
@@ -718,11 +855,11 @@ function psr_login_otp_page() {
     psr_auth_unlock($otp_lock);
     nocache_headers();
     login_header('PSR - Verifica email obbligatoria');
-    echo '<div class="psr-otp-intro"><p><strong>Conferma il tuo accesso</strong></p>';
+    echo '<div class="psr-otp-intro"><span class="psr-otp-kicker">SECONDO LIVELLO DI SICUREZZA</span><h2>Conferma il tuo accesso</h2>';
     $masked_recipient = psr_login_mask_email_for_display(psr_login_email_target($user));
     echo '<p id="psr-otp-instructions">Inserisci il codice di 8 cifre ricevuto via email. Scade dopo 5 minuti ed e\' valido una sola volta.</p>';
     if ($masked_recipient !== '') {
-        echo '<p>Codice inviato a <strong>' . esc_html($masked_recipient) . '</strong></p>';
+        echo '<p>Codice inviato a <span class="psr-otp-email">' . esc_html($masked_recipient) . '</span></p>';
     }
     echo '</div>';
     if ($message) { echo '<div class="message" role="alert">' . esc_html($message) . '</div>'; }

@@ -80,7 +80,7 @@ function dci_at_bulk_move_controls($which) {
                 <div class="dci-at-move-progress-head"><span id="dci-at-move-spinner" class="dci-at-move-spinner" aria-hidden="true"></span><strong id="dci-at-move-percent">0%</strong><span id="dci-at-move-progress-label" role="status">Avvio operazione…</span></div>
                 <progress id="dci-at-move-bar" max="100" value="0" aria-label="Avanzamento spostamento"></progress>
                 <div id="dci-at-move-progress-counts" class="dci-at-move-review-summary"></div>
-                <div class="dci-at-move-table-scroll"><table><thead><tr><th>Elemento</th><th>Esito</th></tr></thead><tbody id="dci-at-move-result-rows"></tbody></table></div>
+                <div class="dci-at-move-table-scroll"><table><thead><tr><th>Elemento</th><th>Origine → Destinazione</th><th>Esito</th></tr></thead><tbody id="dci-at-move-result-rows"></tbody></table></div>
             </section>
         </div>
         <footer class="dci-at-move-footer">
@@ -333,8 +333,9 @@ function dci_at_bulk_move_execute() {
         $plan = get_transient($plan_key);
         if (!is_array($plan) || empty($plan['rows']) || count($plan['rows']) > 50) {
             $error = 'Riepilogo scaduto o già utilizzato. Generane uno nuovo.';
-        } elseif (!dci_at_bulk_move_target((int) $plan['target'])) {
-            $error = 'La destinazione non è più disponibile.';
+        } elseif (!dci_at_bulk_move_target((int) $plan['target'])
+            || dci_at_bulk_move_term_path((int) $plan['target']) !== $plan['destination']) {
+            $error = 'La destinazione non è più disponibile o è stata rinominata. Genera un nuovo riepilogo.';
         } elseif (!delete_transient($plan_key)) {
             $error = 'Impossibile confermare il riepilogo. Nessuna modifica avviata.';
         } else {
@@ -409,7 +410,7 @@ function dci_at_bulk_move_notice() {
     }
     $messages = array(
         'limit' => 'Seleziona da 1 a 50 elementi per operazione. Nessun elemento è stato spostato.',
-        'confirm' => 'Conferma la sostituzione delle sezioni prima di applicare lo spostamento. Nessun elemento è stato spostato.',
+        'confirm' => 'Apri la procedura guidata e conferma il riepilogo prima di applicare lo spostamento. Nessun elemento è stato spostato.',
         'target' => 'Seleziona una sezione interna disponibile per gli Elementi Trasparenza e con obbligo applicabile. Nessun elemento è stato spostato.',
         'busy' => 'Uno spostamento è già in corso oppure è stato interrotto. Nessuna nuova operazione avviata. Se il blocco persiste, richiedi una verifica tecnica.',
     );

@@ -373,51 +373,65 @@ function dci_at_admin_list_term_id() {
 }
 
 /**
- * Raggruppa i termini per profondità e ordina ciascun livello per nome.
- * Il percorso dei genitori distingue le categorie omonime.
+ * Ordina alfabeticamente i fratelli e visita ogni ramo prima del successivo.
+ * Tutte le categorie restano selezionabili, incluse quelle di primo livello.
  */
-function dci_at_group_admin_category_terms($terms) {
-    $groups = [];
+function dci_at_get_admin_category_tree($terms) {
     $by_id = [];
+    $children = [];
+    $entries = [];
+    $visited = [];
+
     foreach ($terms as $term) {
         $by_id[(int) $term->term_id] = $term;
     }
 
-    foreach ($terms as $term) {
-        $parents = [];
-        $ancestors = get_ancestors($term->term_id, 'tipi_cat_amm_trasp', 'taxonomy');
-        foreach (array_reverse($ancestors) as $parent_id) {
-            if ((int) $parent_id === (int) $term->term_id) {
-                continue;
-            }
-            $parent = $by_id[(int) $parent_id] ?? get_term($parent_id, 'tipi_cat_amm_trasp');
-            if ($parent instanceof WP_Term) {
-                $parents[] = $parent->name;
-            }
+    foreach ($by_id as $id => $term) {
+        $parent = (int) $term->parent;
+        if ($parent === $id || !isset($by_id[$parent])) {
+            $parent = 0;
         }
+        $children[$parent][] = $term;
+    }
 
-        $level = count($parents) + 1;
-        $groups[$level][] = [
-            'id'      => (int) $term->term_id,
-            'name'    => $term->name,
-            'parents' => implode(' › ', $parents),
+    $compare = static function ($a, $b) {
+        $order = strnatcasecmp(remove_accents($a->name), remove_accents($b->name));
+        return $order !== 0 ? $order : ((int) $a->term_id <=> (int) $b->term_id);
+    };
+    foreach ($children as &$siblings) {
+        usort($siblings, $compare);
+    }
+    unset($siblings);
+
+    $visit = static function ($term, $level, $parents) use (&$visit, &$entries, &$visited, $children) {
+        $id = (int) $term->term_id;
+        if (isset($visited[$id])) {
+            return;
+        }
+        $visited[$id] = true;
+        $path = array_merge($parents, [$term->name]);
+        $entries[] = [
+            'id'    => $id,
+            'name'  => $term->name,
+            'level' => $level,
+            'path'  => implode(' › ', $path),
         ];
+        foreach ($children[$id] ?? [] as $child) {
+            $visit($child, $level + 1, $path);
+        }
+    };
+
+    foreach ($children[0] ?? [] as $root) {
+        $visit($root, 1, []);
     }
 
-    ksort($groups, SORT_NUMERIC);
-    foreach ($groups as &$entries) {
-        usort($entries, static function ($a, $b) {
-            $by_name = strnatcasecmp(remove_accents($a['name']), remove_accents($b['name']));
-            if ($by_name !== 0) {
-                return $by_name;
-            }
-            $by_parent = strnatcasecmp(remove_accents($a['parents']), remove_accents($b['parents']));
-            return $by_parent !== 0 ? $by_parent : ($a['id'] <=> $b['id']);
-        });
+    // Evita di perdere termini anche in presenza di una gerarchia anomala.
+    $remaining = array_values($by_id);
+    usort($remaining, $compare);
+    foreach ($remaining as $term) {
+        $visit($term, 1, []);
     }
-    unset($entries);
-
-    return $groups;
+    return $entries;
 }
 
 add_action('restrict_manage_posts', 'dci_at_render_admin_category_filter', 10, 2);
@@ -432,22 +446,16 @@ function dci_at_render_admin_category_filter($post_type, $which) {
     }
 
     $selected = dci_at_admin_list_term_id();
-    $groups = dci_at_group_admin_category_terms($terms);
+    $entries = dci_at_get_admin_category_tree($terms);
     ?>
     <label for="dci-at-list-term" class="screen-reader-text"><?php esc_html_e('Filtra per categoria Trasparenza', 'design_comuni_italia'); ?></label>
     <select id="dci-at-list-term" name="dci_at_term">
         <option value="0" <?php selected($selected, 0); ?>><?php esc_html_e('Tutte le categorie Trasparenza', 'design_comuni_italia'); ?></option>
-        <?php foreach ($groups as $level => $entries) { ?>
-            <optgroup class="dci-at-filter-level dci-at-filter-level--<?php echo esc_attr(min($level, 5)); ?>" label="<?php echo esc_attr(sprintf(__('%d° livello', 'design_comuni_italia'), $level)); ?>">
-                <?php foreach ($entries as $entry) {
-                    $label = $entry['name'];
-                    if ($entry['parents'] !== '') {
-                        $label .= ' — ' . $entry['parents'];
-                    }
-                    ?>
-                    <option value="<?php echo esc_attr($entry['id']); ?>" <?php selected($selected, $entry['id']); ?>><?php echo esc_html($label); ?></option>
-                <?php } ?>
-            </optgroup>
+        <?php foreach ($entries as $entry) {
+            $level = $entry['level'];
+            $label = str_repeat("\u{00A0}", 4 * ($level - 1)) . $entry['name'];
+            ?>
+            <option class="dci-at-filter-level--<?php echo esc_attr(min($level, 5)); ?>" data-level="<?php echo esc_attr($level); ?>" data-name="<?php echo esc_attr($entry['name']); ?>" title="<?php echo esc_attr($entry['path']); ?>" value="<?php echo esc_attr($entry['id']); ?>" <?php selected($selected, $entry['id']); ?>><?php echo esc_html($label); ?></option>
         <?php } ?>
     </select>
     <?php

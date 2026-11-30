@@ -206,18 +206,8 @@ button.dci-at-modal-toggle:hover { background: #bfd4ee66; }
     #dci-at-filter-dialog .dci-at-document-filters[open] { max-height:34vh; }
 }
 
-/* Stato e anteprima descrittiva nella colonna Titolo, senza modificare le azioni native. */
-body.post-type-elemento_trasparenza .wp-list-table .dci-at-list-status {
-    display:inline-flex; align-items:center; gap:5px; vertical-align:middle;
-    padding:2px 7px; margin-inline-start:5px; border-radius:6px;
-    font-size:11px; font-weight:600; line-height:1.55; white-space:nowrap;
-}
-body.post-type-elemento_trasparenza .wp-list-table .dci-at-list-status::before {
-    content:''; width:6px; height:6px; border-radius:50%; background:currentColor; flex:0 0 6px;
-}
-body.post-type-elemento_trasparenza .wp-list-table .dci-at-list-status.is-draft { background:#fff0d6; color:#8a4b09; }
-body.post-type-elemento_trasparenza .wp-list-table .dci-at-list-status.is-published { background:#e2f4e9; color:#17633b; }
-body.post-type-elemento_trasparenza .wp-list-table tr.status-draft td.title { box-shadow:inset 3px 0 #d9a14a; }
+/* Anteprima descrittiva nella colonna Titolo. */
+body.post-type-elemento_trasparenza .wp-list-table .post-state { font-weight:700; }
 body.post-type-elemento_trasparenza .wp-list-table .dci-at-list-description {
     display:block; margin:5px 0 2px; color:#52657e; font-size:12px; line-height:1.5;
     font-weight:400; overflow-wrap:anywhere; white-space:normal;

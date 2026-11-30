@@ -1196,6 +1196,36 @@ body.dci-transparency-categories-open {
     content: " *";
     color: #a12623;
 }
-#dci-at-list-term {
-    max-width: min(100%, 24rem);
+/* Filtro per profondità: i gruppi nativi rimangono accessibili anche senza CSS. */
+.post-type-elemento_trasparenza #dci-at-list-term {
+    width: 27rem;
+    max-width: min(100%, 27rem);
+    border-color: #8fa7bf;
+    border-radius: 6px;
+    color: #243047;
+}
+.post-type-elemento_trasparenza #dci-at-list-term:focus {
+    border-color: #2271b1;
+    box-shadow: 0 0 0 1px #2271b1;
+}
+#dci-at-list-term optgroup {
+    font-weight: 700;
+    color: #243047;
+    background-color: #eef2f6;
+}
+#dci-at-list-term .dci-at-filter-level--1 { color: #174b83; background-color: #e8f1fb; }
+#dci-at-list-term .dci-at-filter-level--2 { color: #166044; background-color: #e8f4ee; }
+#dci-at-list-term .dci-at-filter-level--3 { color: #694195; background-color: #f2ecfa; }
+#dci-at-list-term .dci-at-filter-level--4 { color: #87440e; background-color: #fff1e2; }
+#dci-at-list-term .dci-at-filter-level--5 { color: #42536b; background-color: #edf1f6; }
+#dci-at-list-term option {
+    color: #243047;
+    background-color: #fff;
+    font-weight: 400;
+}
+@media (max-width: 782px) {
+    .post-type-elemento_trasparenza #dci-at-list-term {
+        width: 100%;
+        max-width: 100%;
+    }
 }

@@ -1,4 +1,6 @@
 <?php
+if (function_exists('psr_home_tools_section')) { psr_home_tools_section('services-highlight'); }
+
 global $post, $posts;
 
 $servizi_evidenza = dci_get_option('servizi_evidenziati', 'servizi');
@@ -11,9 +13,7 @@ $servizi_evidenza = dci_get_option('servizi_evidenziati', 'servizi');
 
 <div class="col-12">
 
-<div class="row">
 <h2 class="text-black title-xlarge mb-3">Servizi in evidenza</h2>
-</div>
 
 <div class="card shadow-sm px-4 pt-4 pb-4 rounded border border-light">
 
@@ -77,6 +77,7 @@ return $cat->name;
 href="<?php echo get_permalink($post->ID); ?>">
 <?php echo $post->post_title; ?>
 </a>
+<?php if (function_exists('psr_home_tools_edit_post')) { psr_home_tools_edit_post($post->ID); } ?>
 </td>
 
 <td><?php echo $categoria; ?></td>
@@ -152,6 +153,7 @@ return $cat->name;
 href="<?php echo get_permalink($post->ID); ?>">
 <?php echo $post->post_title; ?>
 </a>
+<?php if (function_exists('psr_home_tools_edit_post')) { psr_home_tools_edit_post($post->ID); } ?>
 </div>
 
 <div class="small mb-1">

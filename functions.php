@@ -45,7 +45,8 @@ if (is_file($psr_file_editor_lock) && is_readable($psr_file_editor_lock)) {
  */
 $psr_login_security_file = get_template_directory() . '/inc/psr-login-security.php';
 if (is_file($psr_login_security_file) && is_readable($psr_login_security_file)
-    && is_readable(get_template_directory() . '/inc/psr-auth-hardening.php')) {
+    && is_readable(get_template_directory() . '/inc/psr-auth-hardening.php')
+    && is_readable(get_template_directory() . '/inc/psr-account-rate.php')) {
     require_once $psr_login_security_file;
 } else {
     add_action('admin_notices', function () {
@@ -94,6 +95,20 @@ if (is_file($psr_security_center_file) && is_readable($psr_security_center_file)
     add_action('admin_notices', function () {
         if ((int)get_current_user_id() !== 1 || !current_user_can('manage_options')) { return; }
         echo '<div class="notice notice-warning"><p><strong>PSR Centro Sicurezza:</strong> il modulo dei registri non è installato. Verificare inc/psr-security-center.php nel deploy.</p></div>';
+    });
+}
+
+/**
+ * PSR: disabilita i soli commenti/pingback nativi su articoli, pagine e allegati.
+ * Form di segnalazione e tutti i CPT cittadini restano indipendenti e invariati.
+ */
+$psr_native_comments_lock_file = get_template_directory() . '/inc/psr-native-comments-lock.php';
+if (is_file($psr_native_comments_lock_file) && is_readable($psr_native_comments_lock_file)) {
+    require_once $psr_native_comments_lock_file;
+} else {
+    add_action('admin_notices', function () {
+        if ((int)get_current_user_id() !== 1 || !current_user_can('manage_options')) { return; }
+        echo '<div class="notice notice-warning"><p><strong>PSR Commenti:</strong> manca inc/psr-native-comments-lock.php; il blocco dei commenti nativi non e\' attivo.</p></div>';
     });
 }
 
@@ -766,6 +781,971 @@ function dci_scripts() {
 	}
 }
 add_action( 'wp_enqueue_scripts', 'dci_scripts' );
+
+/**
+ * Colore istituzionale effettivo del frontend. Il CSS aggiuntivo di ciascun
+ * Comune puo' personalizzare l'intestazione senza aggiornare le variabili
+ * Bootstrap. Manteniamo il CSS originale quando non si rileva un colore.
+ */
+function psr_frontend_institution_colors() {
+    wp_add_inline_style('dci-wp-style', <<<'CSS'
+html.psr-institution-color #main-container #notizie .btn-outline-primary,
+html.psr-institution-color #main-container #servizi .btn-outline-primary,
+html.psr-institution-color #main-container #link-utili a.link-utili-item,
+html.psr-institution-color #main-container #link-utili a.link-utili-item > span.t-primary {
+    color: var(--psr-institution-color) !important;
+}
+html.psr-institution-color #main-container #notizie .btn-outline-primary svg,
+html.psr-institution-color #main-container #servizi .btn-outline-primary svg,
+html.psr-institution-color #main-container #link-utili a.link-utili-item > svg {
+    fill: currentColor !important;
+}
+html.psr-institution-color main .pagination .page-item:not(.disabled) .page-link[aria-current]:not([aria-current="false"]),
+html.psr-institution-color main .pagination .page-item.active:not(.disabled) > .page-link {
+    color: var(--psr-institution-color) !important;
+    border-color: var(--psr-institution-color) !important;
+}
+html.psr-institution-color main .pagination .page-item:not(.disabled) .page-link.text,
+html.psr-institution-color main .pagination .page-item:not(.disabled) .page-link:hover,
+html.psr-institution-color main .pagination .page-item:not(.disabled) .page-link:focus-visible {
+    color: var(--psr-institution-color) !important;
+}
+/* Caroselli pubblici: il pallino attivo segue il colore del Comune. */
+html.psr-institution-color main .it-carousel-wrapper .splide__pagination button.is-active {
+    background-color: var(--psr-institution-color) !important;
+}
+/* Link editoriali: non modificare pulsanti, avvisi, form o colori semantici. */
+html.psr-institution-color body.page main article.article-wrapper > .row:first-child p a:not([class]):not([style]),
+html.psr-institution-color body.page main article.article-wrapper > .row:first-child li a:not([class]):not([style]),
+html.psr-institution-color body.single-sito_tematico main article.article-wrapper .sito-links-wrapper > .row:first-child p a:not([class]):not([style]) {
+    color:var(--psr-institution-color);
+    text-underline-offset:3px;
+}
+main #rating.cmp-rating > .card[data-element="feedback"] {
+    border-radius:8px;
+    border:1px solid rgba(0,0,0,.08);
+    box-shadow:0 3px 14px rgba(0,0,0,.12) !important;
+}
+main #rating.cmp-rating .cmp-rating__card-first > .card-header h2 {
+    line-height:1.35;
+    letter-spacing:-.012em;
+}
+main #rating.cmp-rating .cmp-rating__card-first .rating > label {
+    padding-inline:4px;
+    min-height:36px;
+    border-radius:4px;
+}
+main #rating.cmp-rating .cmp-rating__card-first .rating > label > svg {
+    width:24px;
+    height:24px;
+    transition:none;
+}
+main #rating.cmp-rating .cmp-rating__card-first .rating > label:hover > svg {
+    transform:none;
+}
+html.psr-institution-color main #rating .rating:not(:checked)>label:hover svg,
+html.psr-institution-color main #rating .rating:not(:checked)>label:hover~label svg,
+html.psr-institution-color main #rating .rating>input:checked~label svg {
+    fill:var(--psr-institution-color) !important;
+}
+@media (min-width:992px) {
+    main #rating.cmp-rating {
+        padding-top:44px !important;
+        padding-bottom:44px !important;
+    }
+}
+@media (max-width:575.98px) {
+    main #rating.cmp-rating .cmp-rating__card-first .rating > label {
+        min-height:44px;
+        min-width:44px;
+        padding-inline:4px;
+    }
+}
+/* PSR: navigazione interna coordinata. Solo CSS, conserva breadcrumb
+   strutturati, scrollspy, collapse, progressbar e dropdown originali. */
+main .cmp-breadcrumbs .breadcrumb-container .breadcrumb:not(.dark) {
+    align-items:baseline;
+    row-gap:6px;
+    font-size:.94rem;
+    line-height:1.55;
+}
+main .cmp-breadcrumbs .breadcrumb-container .breadcrumb:not(.dark) > .breadcrumb-item {
+    max-width:100%;
+    overflow-wrap:anywhere;
+}
+main .cmp-breadcrumbs .breadcrumb-container .breadcrumb:not(.dark) > .breadcrumb-item > a {
+    color:var(--psr-institution-color,#245c9f);
+    text-underline-offset:3px;
+    text-decoration-thickness:1px;
+    font-weight:600;
+}
+main .cmp-breadcrumbs .breadcrumb-container .breadcrumb:not(.dark) > .breadcrumb-item > .separator {
+    color:#758596;
+    padding-inline:9px;
+    font-weight:400;
+}
+main .cmp-breadcrumbs .breadcrumb-container .breadcrumb:not(.dark) > .breadcrumb-item.active > [itemprop="item"] {
+    color:#34495e;
+    font-weight:600;
+    background:#f0f3f6;
+    border-radius:4px;
+    padding:3px 6px;
+    box-decoration-break:clone;
+    -webkit-box-decoration-break:clone;
+}
+/* PSR: indice a voci distinte. Non cambia sticky, collapse, scrollspy o progress. */
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion .accordion-header .accordion-button {
+    background:#f3f6f9;
+    color:#233b50 !important;
+    font-size:1.04rem;
+    font-weight:700;
+    letter-spacing:-.01em;
+    text-transform:none !important;
+    border-radius:6px 6px 0 0;
+    line-height:1.4;
+    padding:13px 15px !important;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion .accordion-header .accordion-button > svg {
+    fill:var(--psr-institution-color,#245c9f) !important;
+    flex-shrink:0;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .progress {
+    background:#e4eaf0;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .progress .it-navscroll-progressbar {
+    background-color:var(--psr-institution-color,#245c9f) !important;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] {
+    padding:8px;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item {
+    margin-top:0;
+    margin-bottom:4px;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item:last-child {
+    margin-bottom:0;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link {
+    box-sizing:border-box;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:8px 12px;
+    min-height:38px;
+    line-height:1.4;
+    border:1px solid transparent;
+    border-inline-start:3px solid transparent;
+    border-radius:4px;
+    overflow-wrap:anywhere;
+    font-weight:600;
+    color:#34495e;
+    text-decoration:none;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link::before {
+    content:none;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link > span {
+    flex:1 1 auto;
+    min-width:0;
+    color:#34495e !important;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link::after {
+    content:"";
+    flex:0 0 7px;
+    width:7px;
+    height:7px;
+    box-sizing:border-box;
+    border-block-start:1.5px solid currentColor;
+    border-inline-end:1.5px solid currentColor;
+    transform:rotate(45deg);
+    opacity:.65;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link.active {
+    border-color:#d6e2ed;
+    border-inline-start-color:var(--psr-institution-color,#245c9f) !important;
+    background:#eaf1f7;
+    color:var(--psr-institution-color,#245c9f);
+    font-weight:700;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link.active::before {
+    content:none;
+}
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link.active > span {
+    color:var(--psr-institution-color,#245c9f) !important;
+}
+@media (min-width:992px) {
+    /* Un solo contorno: il contenitore ritaglia gli sfondi interni
+       sugli stessi angoli, senza modificare il contenitore sticky. */
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper > .accordion {
+        margin:12px 14px 12px 0;
+        box-sizing:border-box;
+        border:1px solid #d8e1e9;
+        border-radius:6px;
+        background:#fff;
+        box-shadow:0 2px 5px rgba(24,43,61,.04);
+        overflow:hidden;
+    }
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper > .accordion > .accordion-item {
+        border:0;
+        border-radius:0;
+        background:transparent;
+        box-shadow:none;
+    }
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper > .accordion > .accordion-item > .accordion-header {
+        display:block;
+        margin:0;
+        padding:0;
+        border:0;
+        background:transparent;
+    }
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper > .accordion > .accordion-item > .accordion-header > .accordion-button {
+        border:0;
+        border-radius:0;
+        box-shadow:none;
+        margin:0;
+    }
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper > .accordion > .accordion-item > .accordion-header > .accordion-button:focus-visible {
+        outline:2px solid var(--psr-institution-color,#245c9f);
+        outline-offset:-3px;
+    }
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper > .accordion > .accordion-item > .progress {
+        border-radius:0;
+        margin:0;
+    }
+}
+/* PSR: pannello azioni e classificazioni. Mantiene i pulsanti Bootstrap e
+   tutti gli href, ID, attributi ARIA e data-bs-toggle dei controlli. */
+.psr-detail-tools {
+    box-sizing:border-box;
+    width:100%;
+    min-width:0;
+    padding:0;
+    border:0;
+    border-radius:0;
+    background:transparent;
+}
+.psr-detail-tools .psr-detail-tools-actions {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:stretch;
+    gap:6px;
+}
+.psr-detail-tools .psr-detail-tools-actions > .psr-detail-tools-heading {
+    display:none; /* Titolo decorativo: i comandi conservano le proprie etichette. */
+}
+.psr-detail-tools .psr-detail-tools-actions > .dropdown {
+    display:block !important;
+    flex:1 1 105px;
+    min-width:0;
+    max-width:100%;
+}
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions) {
+    box-sizing:border-box;
+    display:flex !important;
+    align-items:center;
+    justify-content:center;
+    width:100%;
+    min-height:38px;
+    gap:5px;
+    padding:7px 8px;
+    margin:0;
+    background:#f3f6f9 !important;
+    border:1px solid #dfe6ed !important;
+    border-radius:5px;
+    color:var(--psr-institution-color,#245c9f) !important;
+    text-decoration:none !important;
+    text-align:start;
+    font-weight:600;
+    line-height:1.35;
+}
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions) > svg.icon {
+    box-sizing:border-box;
+    flex:0 0 18px;
+    width:18px;
+    height:18px;
+    padding:0;
+    border-radius:0;
+    background:transparent;
+    fill:currentColor !important;
+}
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions) > small {
+    flex:0 1 auto;
+    min-width:0;
+    color:inherit !important;
+    font-size:.875rem;
+    line-height:1.35;
+    white-space:normal;
+    text-decoration:none !important;
+}
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions)::after {
+    content:"";
+    display:block;
+    box-sizing:border-box;
+    flex:0 0 6px;
+    width:6px;
+    height:6px;
+    margin:0 1px 3px 1px;
+    border:0;
+    border-inline-end:1.5px solid currentColor;
+    border-block-end:1.5px solid currentColor;
+    transform:rotate(45deg);
+}
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions)[aria-expanded="true"]::after {
+    transform:rotate(225deg);
+    margin-bottom:0;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) {
+    border-radius:6px;
+    border-color:#dfe5eb;
+    max-width:min(320px,calc(100vw - 32px));
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) a.list-item {
+    text-underline-offset:2px;
+    overflow-wrap:anywhere;
+}
+.psr-detail-tools > .psr-detail-tools-category {
+    margin:12px 0 0 !important;
+    padding:0;
+    border:0;
+}
+.psr-detail-tools > .psr-detail-tools-category > .subtitle-small {
+    color:#41566a !important;
+    font-weight:650;
+    font-size:.875rem;
+    line-height:1.35;
+}
+.psr-detail-tools > .psr-detail-tools-category > ul.d-flex.flex-wrap {
+    gap:5px !important;
+    margin:4px 0 0;
+    padding:0;
+}
+.psr-detail-tools > .psr-detail-tools-category > ul.d-flex.flex-wrap > li {
+    min-width:0;
+    max-width:100%;
+}
+.psr-detail-tools > .psr-detail-tools-category > ul > li > .chip.chip-simple:not(.chip-disabled) {
+    box-sizing:border-box;
+    height:auto;
+    min-height:28px;
+    min-width:0;
+    max-width:100%;
+    padding:4px 9px;
+    margin:0;
+    border:1px solid #dce5ed !important;
+    border-radius:5px;
+    background:#f5f8fb !important;
+    color:var(--psr-institution-color,#245c9f) !important;
+    text-decoration:none;
+}
+.psr-detail-tools > .psr-detail-tools-category > ul > li > .chip.chip-simple:not(.chip-disabled) > .chip-label {
+    height:auto;
+    min-width:0;
+    transform:none;
+    color:inherit !important;
+    font-weight:600;
+    font-size:.875rem;
+    line-height:1.4;
+    white-space:normal;
+    overflow-wrap:anywhere;
+}
+@supports (color:color-mix(in srgb, white, black)) {
+    html.psr-institution-color .psr-detail-tools > .psr-detail-tools-category > ul > li > .chip.chip-simple:not(.chip-disabled),
+    html.psr-institution-color main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link.active {
+        background-color:color-mix(in srgb,var(--psr-institution-color) 8%,white);
+    }
+}
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions)[aria-expanded="true"] {
+    border-color:var(--psr-institution-color,#245c9f) !important;
+    background:#eaf1f7 !important;
+}
+@media (hover:hover) and (pointer:fine) {
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link:hover {
+        background:#f0f4f8;
+        color:var(--psr-institution-color,#245c9f);
+    }
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link:hover > span {
+        color:var(--psr-institution-color,#245c9f) !important;
+    }
+    .psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions):hover,
+    .psr-detail-tools > .psr-detail-tools-category > ul > li > a.chip.chip-simple:not(.chip-disabled):hover {
+        background:#eaf1f7 !important;
+        border-color:var(--psr-institution-color,#245c9f) !important;
+    }
+}
+main .cmp-breadcrumbs .breadcrumb-container .breadcrumb:not(.dark) a:focus-visible,
+main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link:focus-visible,
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions):focus-visible,
+.psr-detail-tools > .psr-detail-tools-category > ul > li > a.chip.chip-simple:focus-visible {
+    outline:2px solid currentColor;
+    outline-offset:2px;
+}
+@media (max-width:575.98px) {
+    .psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions) {
+        min-height:44px;
+    }
+    main .cmp-navscroll .navbar.it-navscroll-wrapper:not(.theme-dark-mobile):not(.theme-dark-desk) .link-list-wrapper .accordion-body ul[data-element="page-index"] > li.nav-item > a.nav-link {
+        min-height:44px;
+    }
+    main .cmp-breadcrumbs .breadcrumb-container .breadcrumb:not(.dark) > .breadcrumb-item > .separator {
+        padding-inline:6px;
+    }
+}
+@media print {
+    .psr-detail-tools .psr-detail-tools-actions {
+        display:none !important;
+    }
+    .psr-detail-tools {
+        border:0;
+        padding:0;
+        background:transparent;
+    }
+}
+/* PSR: dropdown strumenti - finitura light.
+   Solo superficie e voci: Popper conserva posizione, apertura e chiusura. */
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions) {
+    background:#fbfcfd !important;
+    border-color:#e1e7ed !important;
+}
+.psr-detail-tools > .psr-detail-tools-category > ul > li > .chip.chip-simple:not(.chip-disabled) {
+    background:#fafbfd !important;
+    border-color:#e1e7ed !important;
+}
+.psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions)[aria-expanded="true"] {
+    background:#f4f7fa !important;
+    border-color:#b9c9d8 !important;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) {
+    box-sizing:border-box;
+    --bs-dropdown-min-width:min(184px,calc(100vw - 32px));
+    --bs-dropdown-padding-x:6px;
+    --bs-dropdown-padding-y:6px;
+    min-width:min(184px,calc(100vw - 32px));
+    max-width:min(280px,calc(100vw - 32px));
+    padding:6px !important;
+    background:#fff;
+    border:1px solid #e0e6ec;
+    border-radius:7px;
+    box-shadow:0 6px 20px rgba(24,43,61,.13) !important;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"])::before {
+    content:none;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list {
+    margin:0;
+    padding:0;
+    list-style:none;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list > li {
+    margin:0;
+    padding:0;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list > li + li {
+    margin-top:2px;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list > li > a.list-item {
+    box-sizing:border-box;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    min-height:38px;
+    padding:8px 10px !important;
+    border-radius:4px;
+    color:var(--psr-institution-color,#245c9f) !important;
+    font-size:.94rem;
+    line-height:1.35;
+    text-decoration:none;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list > li > a.list-item > svg.icon {
+    flex:0 0 18px;
+    width:18px;
+    height:18px;
+    margin:0 !important;
+    fill:currentColor !important;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list > li > a.list-item > span {
+    flex:1 1 auto;
+    min-width:0;
+    margin:0 !important;
+    color:inherit !important;
+    line-height:1.35;
+    overflow-wrap:anywhere;
+}
+.psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list > li > a.list-item:focus-visible {
+    outline:2px solid currentColor;
+    outline-offset:-2px;
+    background:#f0f5f9;
+}
+@media (hover:hover) and (pointer:fine) {
+    .psr-detail-tools .psr-detail-tools-actions > .dropdown > :is(button#shareActions,button#viewActions):hover,
+    .psr-detail-tools > .psr-detail-tools-category > ul > li > .chip.chip-simple:not(.chip-disabled):is(a):hover {
+        background:#f4f7fa !important;
+        border-color:#c5d2df !important;
+    }
+    .psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list > li > a.list-item:hover {
+        background:#f0f5f9;
+        text-decoration:underline;
+        text-underline-offset:2px;
+    }
+}
+@media (max-width:575.98px) {
+    .psr-detail-tools .dropdown-menu:is([aria-labelledby="shareActions"],[aria-labelledby="viewActions"]) .link-list-wrapper > ul.link-list > li > a.list-item {
+        min-height:44px;
+    }
+}
+
+/* PSR: allinea il blocco introduttivo ai bordi della griglia inferiore
+   nei modelli con breadcrumb, titolo 8 colonne, azioni 3 colonne.
+   Usa i gutter nativi Bootstrap; mobile e header restano invariati. */
+@media (min-width:992px) {
+    body.single:is(.single-evento,.single-luogo,.single-notizia,.single-servizio,.single-documento_pubblico,.single-atto_concessione,.single-commissario,.single-bando,.single-dataset,.single-consiglio,.single-elemento_trasparenza,.single-incarichi_dip,.single-incarico_dirig,.single-titolare_incarico) main #main-container.container {
+        padding-inline:calc(var(--bs-gutter-x,24px) * .5) !important;
+    }
+    body.single:is(.single-evento,.single-luogo,.single-notizia,.single-servizio,.single-documento_pubblico,.single-atto_concessione,.single-commissario,.single-bando,.single-dataset,.single-consiglio,.single-elemento_trasparenza,.single-incarichi_dip,.single-incarico_dirig,.single-titolare_incarico) main #main-container.container > .row > .col.px-lg-4,
+    body.single:is(.single-evento,.single-luogo,.single-notizia,.single-servizio,.single-documento_pubblico,.single-atto_concessione,.single-commissario,.single-bando,.single-dataset,.single-consiglio,.single-elemento_trasparenza,.single-incarichi_dip,.single-incarico_dirig,.single-titolare_incarico) main #main-container.container > .row > .col-lg-8.px-lg-4 {
+        padding-inline-start:0 !important;
+    }
+    body.single:is(.single-evento,.single-luogo,.single-notizia,.single-servizio,.single-documento_pubblico,.single-atto_concessione,.single-commissario,.single-bando,.single-dataset,.single-consiglio,.single-elemento_trasparenza,.single-incarichi_dip,.single-incarico_dirig,.single-titolare_incarico) main #main-container.container > .row > .col-lg-3.offset-lg-1 {
+        padding-inline-end:0 !important;
+    }
+}
+
+/* PSR: classificazioni a fondo contenuto, coordinate con le azioni light.
+   Solo campi identificati dal markup dei servizi, nessuna modifica alle tassonomie. */
+main .psr-service-taxonomy a.chip.chip-simple[data-element="service-topic"]:not(.chip-disabled) {
+    box-sizing:border-box;
+    height:auto;
+    min-height:32px;
+    min-width:0;
+    max-width:100%;
+    padding:5px 11px;
+    margin:0;
+    border:1px solid #e1e7ed !important;
+    border-radius:5px;
+    background:#fff !important;
+    color:var(--psr-institution-color,#245c9f) !important;
+    text-decoration:none;
+}
+main .psr-service-taxonomy a.chip.chip-simple[data-element="service-topic"]:not(.chip-disabled) > .chip-label {
+    height:auto;
+    min-width:0;
+    transform:none;
+    color:inherit !important;
+    font-weight:600;
+    font-size:.9rem;
+    line-height:1.4;
+    white-space:normal;
+    overflow-wrap:anywhere;
+}
+main .psr-service-taxonomy a.chip.chip-simple[data-element="service-topic"]:not(.chip-disabled):focus-visible {
+    outline:2px solid currentColor;
+    outline-offset:2px;
+}
+@media (hover:hover) and (pointer:fine) {
+    main .psr-service-taxonomy a.chip.chip-simple[data-element="service-topic"]:not(.chip-disabled):hover {
+        background:#f7f9fb !important;
+        border-color:#c5d2df !important;
+        text-decoration:underline;
+        text-underline-offset:2px;
+    }
+}
+@supports selector(:has(*)) {
+    main .psr-service-taxonomy {
+        margin-bottom:16px !important;
+    }
+    main .psr-service-taxonomy > .text-paragraph-small:not(p) {
+        color:#41566a;
+        font-size:.94rem;
+        line-height:1.4;
+        font-weight:650;
+    }
+    main .psr-service-taxonomy > ul.d-flex.flex-wrap {
+        gap:7px !important;
+        margin:8px 0 0 !important;
+        padding:0;
+        list-style:none;
+    }
+    main .psr-service-taxonomy > ul.d-flex.flex-wrap > li {
+        min-width:0;
+        max-width:100%;
+    }
+    main .psr-service-taxonomy > p.text-paragraph-small.mb-0 {
+        margin-top:18px !important;
+        padding-top:12px;
+        border-top:1px solid #e5eaf0;
+        color:#526779;
+        font-size:.875rem;
+        line-height:1.5;
+    }
+}
+main article#ultimo-aggiornamento.it-page-section {
+    padding-top:12px;
+    border-top:1px solid #e5eaf0;
+}
+main article#ultimo-aggiornamento.it-page-section > h4.h6,
+main article#ultimo-aggiornamento.it-page-section > h4.h6 > span.h6 {
+    color:#526779;
+    font-size:.875rem;
+    line-height:1.5;
+}
+
+/* PSR: schede documentali e uffici responsabili. Mantiene griglie, link,
+   testi originali, allegati e immagini; consente nomi lunghi senza sbordare. */
+main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser,
+main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser {
+    box-sizing:border-box;
+    min-width:0;
+    max-width:100%;
+    padding:16px !important;
+    border:1px solid #dfe6ed !important;
+    border-radius:6px !important;
+    background:#fbfcfd;
+    box-shadow:0 2px 6px rgba(24,43,61,.045) !important;
+}
+main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser > .card-body,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser > .card-body,
+main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser > .card-body,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser > .card-body {
+    flex:1 1 0%;
+    min-width:0;
+    max-width:100%;
+    overflow-wrap:anywhere;
+}
+main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser > .card-body .card-title,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser > .card-body .card-title {
+    min-width:0;
+    max-width:100%;
+    margin-bottom:0;
+    font-size:1.04rem;
+    line-height:1.45;
+    font-weight:600;
+    white-space:normal;
+    overflow-wrap:anywhere;
+}
+main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser > .card-body .card-title a,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser > .card-body .card-title a {
+    color:var(--psr-institution-color,#245c9f);
+    white-space:normal;
+    overflow-wrap:anywhere;
+    word-break:normal;
+    text-underline-offset:3px;
+}
+main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser > svg.icon,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser > svg.icon {
+    box-sizing:border-box;
+    flex:0 0 36px;
+    min-width:36px;
+    width:36px;
+    height:36px;
+    padding:8px;
+    border-radius:5px;
+    background:#edf2f7;
+    fill:var(--psr-institution-color,#245c9f) !important;
+}
+main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser > svg.icon + .card-body,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser > svg.icon + .card-body {
+    margin-inline-start:12px;
+}
+main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser > .card-body .card-title > svg.icon,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser > .card-body .card-title > svg.icon {
+    box-sizing:border-box;
+    width:28px;
+    height:28px;
+    min-width:28px;
+    padding:4px;
+    margin-inline-end:6px;
+    vertical-align:middle;
+    fill:var(--psr-institution-color,#245c9f) !important;
+}
+main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser > .card-body h4,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser > .card-body h4 {
+    font-size:1.1rem;
+    line-height:1.4;
+    font-weight:650;
+    overflow-wrap:anywhere;
+}
+main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser > .card-body h4 a,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser > .card-body h4 a {
+    color:var(--psr-institution-color,#245c9f);
+    text-underline-offset:3px;
+}
+main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser > .card-body .card-text p,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser > .card-body .card-text p {
+    color:#41566a;
+    font-size:.98rem;
+    line-height:1.55;
+    overflow-wrap:anywhere;
+}
+main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser > .avatar,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser > .avatar {
+    flex-shrink:0;
+}
+@supports (color:color-mix(in srgb, white, black)) {
+    html.psr-institution-color main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser > svg.icon,
+html.psr-institution-color main .it-page-section:is(#allegati,#documenti) .card.card-teaser > svg.icon {
+        background:color-mix(in srgb,var(--psr-institution-color) 7%,white);
+    }
+}
+@media (hover:hover) and (pointer:fine) {
+    main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser:hover,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser:hover,
+main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser:hover,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser:hover {
+        border-color:#c5d2df !important;
+        box-shadow:0 3px 8px rgba(24,43,61,.07) !important;
+    }
+    main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser > .card-body .card-title a:hover,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser > .card-body .card-title a:hover,
+    main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser > .card-body h4 a:hover,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser > .card-body h4 a:hover {
+        text-decoration:underline !important;
+    }
+}
+@media (max-width:575.98px) {
+    main .it-page-section :is(h2,h3,h4)[id]:is(#allegati,#documenti) + .card-teaser-wrapper > .card.card-teaser,
+main .it-page-section:is(#allegati,#documenti) .card.card-teaser,
+main .it-page-section :is(h2,h3,h4)#a-cura-di + .row .card.card-teaser,
+main .it-page-section:is(#a-cura-di,#ufficio_responsabile,#struttura-responsabile) .card.card-teaser {
+        padding:12px !important;
+    }
+}
+
+/* PSR: contatti e classificazioni finali, stili dedicati ai componenti. */
+main :is(.psr-contact-card,.psr-office-contact-card).card.card-teaser {
+    box-sizing:border-box;
+    min-width:0;
+    max-width:100%;
+    padding:16px !important;
+    border-radius:6px !important;
+    border:1px solid #dfe6ed !important;
+    background:#fff;
+    box-shadow:0 2px 6px rgba(24,43,61,.045) !important;
+}
+main :is(.psr-contact-card,.psr-office-contact-card) > .card-body {
+    flex:1 1 0%;
+    min-width:0;
+    max-width:100%;
+    padding-inline-end:0 !important;
+    overflow-wrap:anywhere;
+}
+main :is(.psr-contact-card,.psr-office-contact-card) > .card-body > .card-title {
+    font-size:1.04rem;
+    line-height:1.4;
+    font-weight:650;
+    overflow-wrap:anywhere;
+    margin-bottom:10px;
+}
+main :is(.psr-contact-card,.psr-office-contact-card) > .card-body > .card-title,
+main :is(.psr-contact-card,.psr-office-contact-card) > .card-body > .card-title a {
+    color:var(--psr-institution-color,#245c9f);
+}
+main :is(.psr-contact-card,.psr-office-contact-card) > svg.icon {
+    box-sizing:border-box;
+    flex:0 0 34px;
+    min-width:34px;
+    width:34px;
+    height:34px;
+    padding:7px;
+    border-radius:5px;
+    background:#f5f8fb;
+    fill:var(--psr-institution-color,#245c9f) !important;
+}
+main :is(.psr-contact-card,.psr-office-contact-card) > svg.icon + .card-body {
+    margin-inline-start:10px;
+}
+main :is(.psr-contact-card,.psr-office-contact-card) .card-text,
+main :is(.psr-contact-card,.psr-office-contact-card) .card-text p {
+    min-width:0;
+    max-width:100%;
+    font-size:.94rem;
+    line-height:1.55;
+    color:#41566a;
+    overflow-wrap:anywhere;
+}
+main :is(.psr-contact-card,.psr-office-contact-card) .card-text a {
+    color:var(--psr-institution-color,#245c9f);
+    white-space:normal;
+    overflow-wrap:anywhere;
+    word-break:normal;
+    text-underline-offset:2px;
+}
+main .psr-contact-card .card-text a[href^="mailto:"] {
+    display:block;
+}
+main :is(.psr-contact-card,.psr-office-contact-card) .card-text a:focus-visible {
+    outline:2px solid currentColor;
+    outline-offset:2px;
+}
+main .psr-service-contacts > [class*="col-"] {
+    min-width:0;
+    margin-bottom:14px !important;
+}
+main .psr-service-contacts .psr-contact-card {
+    width:100%;
+}
+main .psr-service-contacts .psr-contact-card + p:empty {
+    margin:0;
+}
+main .psr-service-office {
+    margin-bottom:20px;
+}
+main .psr-service-taxonomy {
+    margin-top:10px;
+    margin-bottom:16px !important;
+}
+main .psr-service-taxonomy > .text-paragraph-small:not(p) {
+    color:#41566a;
+    font-size:.94rem;
+    line-height:1.4;
+    font-weight:650;
+}
+main .psr-service-taxonomy > ul.d-flex.flex-wrap {
+    gap:7px !important;
+    margin:8px 0 0 !important;
+    padding:0;
+    list-style:none;
+}
+main .psr-service-taxonomy > ul.d-flex.flex-wrap > li {
+    min-width:0;
+    max-width:100%;
+}
+main .psr-service-taxonomy > p.text-paragraph-small.mb-0 {
+    margin-top:18px !important;
+    padding-top:12px;
+    border-top:1px solid #e5eaf0;
+    color:#526779;
+    font-size:.875rem;
+    line-height:1.5;
+}
+@media (max-width:575.98px) {
+    main :is(.psr-contact-card,.psr-office-contact-card).card.card-teaser {
+        padding:12px !important;
+    }
+}
+
+/* PSR: titoli sezioni interne, stessa gerarchia visiva della home.
+   Non altera titoli principali, ancore, schede, testi editoriali o indice. */
+body.single main .it-page-sections-container .it-page-section:not(#ultimo-aggiornamento):not(.card .it-page-section) > :is(h2,h3,h4):not(.visually-hidden,.sr-only,.card-title,.point-list-aside,.accordion-header,[hidden]),
+body.single main .it-page-sections-container .it-page-section:not(#ultimo-aggiornamento):not(.card .it-page-section) > .cmp-timeline > h2#deadlines:not(.visually-hidden,.sr-only,.card-title,.point-list-aside,.accordion-header,[hidden]) {
+    font-size:clamp(1.45rem,1.8vw,1.8rem);
+    font-weight:700;
+    line-height:1.28;
+    letter-spacing:-.02em;
+    padding-inline-start:13px;
+    background-image:linear-gradient(var(--psr-institution-color,#245c9f),var(--psr-institution-color,#245c9f));
+    background-repeat:no-repeat;
+    background-size:4px .82em;
+    background-position:left .21em;
+    overflow-wrap:anywhere;
+}
+body.single main .it-page-sections-container .it-page-section:not(#ultimo-aggiornamento):not(.card .it-page-section) > h2:not(.visually-hidden,.sr-only,.card-title,.point-list-aside,.accordion-header,[hidden]) ~ :is(h3,h4):not(.visually-hidden,.sr-only,.card-title,.point-list-aside,.accordion-header,[hidden]) {
+    font-size:clamp(1.18rem,1.5vw,1.45rem);
+    font-weight:650;
+    line-height:1.4;
+    background-size:3px .8em;
+    background-position:left .27em;
+}
+@media (max-width:575.98px) {
+    body.single main .it-page-sections-container .it-page-section:not(#ultimo-aggiornamento):not(.card .it-page-section) > :is(h2,h3,h4):not(.visually-hidden,.sr-only,.card-title,.point-list-aside,.accordion-header,[hidden]),
+body.single main .it-page-sections-container .it-page-section:not(#ultimo-aggiornamento):not(.card .it-page-section) > .cmp-timeline > h2#deadlines:not(.visually-hidden,.sr-only,.card-title,.point-list-aside,.accordion-header,[hidden]) {
+        padding-inline-start:11px;
+    }
+}
+@media print {
+    body.single main .it-page-sections-container .it-page-section:not(#ultimo-aggiornamento):not(.card .it-page-section) > :is(h2,h3,h4):not(.visually-hidden,.sr-only,.card-title,.point-list-aside,.accordion-header,[hidden]),
+body.single main .it-page-sections-container .it-page-section:not(#ultimo-aggiornamento):not(.card .it-page-section) > .cmp-timeline > h2#deadlines:not(.visually-hidden,.sr-only,.card-title,.point-list-aside,.accordion-header,[hidden]) {
+        background-image:none;
+        padding-inline-start:0;
+    }
+}
+
+/* PSR: titoli di panoramiche ed elenchi, anche nei blocchi asincroni.
+   Esclude home, schede, indice, hero e componenti interattivi. */
+body:not(.home) main .container > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+body:not(.home) main .container > .row > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+body:not(.home) main .container > .row > :is(.col,.col-12,[class*='col-lg-']) > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+body:not(.home) main .container .col-12 > .row > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+body:not(.home) main .container#argomenti > h3.title-xlarge:not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+body:not(.home) main #tutti-gli-argomenti .section-content > .row > .col > h3:not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *) {
+    font-size:clamp(1.65rem,2.1vw,2rem);
+    font-weight:700;
+    line-height:1.28;
+    letter-spacing:-.02em;
+    padding-inline-start:15px;
+    background-image:linear-gradient(var(--psr-institution-color,#245c9f),var(--psr-institution-color,#245c9f));
+    background-repeat:no-repeat;
+    background-size:4px .82em;
+    background-position:left .21em;
+    overflow-wrap:anywhere;
+}
+@media (max-width:575.98px) {
+    body:not(.home) main .container > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main .container > .row > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main .container > .row > :is(.col,.col-12,[class*='col-lg-']) > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main .container .col-12 > .row > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main .container#argomenti > h3.title-xlarge:not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main #tutti-gli-argomenti .section-content > .row > .col > h3:not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *) {
+        padding-inline-start:12px;
+    }
+}
+@media print {
+    body:not(.home) main .container > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main .container > .row > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main .container > .row > :is(.col,.col-12,[class*='col-lg-']) > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main .container .col-12 > .row > h2:is(.title-xxlarge,.title-xlarge):not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main .container#argomenti > h3.title-xlarge:not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *),
+    body:not(.home) main #tutti-gli-argomenti .section-content > .row > .col > h3:not(.visually-hidden,.sr-only,.card-title,[hidden],.card *,.it-page-section *,.cmp-navscroll *,.richtext-wrapper *,.modal *,.accordion *,.cmp-rating *,.it-hero-wrapper *,.cmp-hero *,#main-container.psr-home-restyle *) {
+        background-image:none;
+        padding-inline-start:0;
+    }
+}
+
+
+CSS
+    );
+    wp_add_inline_script('dci-comuni', <<<'JS'
+(function () {
+    'use strict';
+    if (!window.getComputedStyle || !document.documentElement) { return; }
+    var selectors = ['.it-header-center-wrapper', '.it-header-navbar-wrapper', '.it-header-slim-wrapper'];
+    function syncColor() {
+        for (var i = 0; i < selectors.length; i++) {
+            var el = document.querySelector(selectors[i]);
+            if (!el) { continue; }
+            var color = window.getComputedStyle(el).backgroundColor;
+            if (!color || color === 'transparent' || /^rgba\(\s*[\d.]+,\s*[\d.]+,\s*[\d.]+,\s*0(?:\.0+)?\s*\)$/.test(color)) { continue; }
+            document.documentElement.style.setProperty('--psr-institution-color', color);
+            document.documentElement.classList.add('psr-institution-color');
+            return;
+        }
+    }
+    syncColor();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', syncColor, {once:true});
+    }
+    window.addEventListener('load', syncColor, {once:true});
+}());
+JS
+    , 'before');
+}
+add_action('wp_enqueue_scripts', 'psr_frontend_institution_colors', 20);
+
+/** PSR: restyle della sola home, senza migrazioni dei contenuti. */
+function psr_public_home_restyle_enqueue() {
+    if (!is_home() && !is_front_page()) {
+        return;
+    }
+    $relative = '/assets/css/psr-home-restyle.css';
+    $file = get_template_directory() . $relative;
+    if (is_readable($file)) {
+        wp_enqueue_style('psr-public-home-restyle', get_template_directory_uri() . $relative,
+            array('dci-wp-style'), (string) filemtime($file));
+    }
+}
+add_action('wp_enqueue_scripts', 'psr_public_home_restyle_enqueue', 30);
+
+
 
 function add_menu_link_class( $atts, $item, $args ) {
 	if (property_exists($args, 'link_class')) {

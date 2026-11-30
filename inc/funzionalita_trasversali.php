@@ -1852,6 +1852,11 @@ function dci_save_richiesta_assistenza(){
 add_action("wp_ajax_save_richiesta_assistenza" , "dci_save_richiesta_assistenza");
 add_action("wp_ajax_nopriv_save_richiesta_assistenza" , "dci_save_richiesta_assistenza");
 
+/** Modulo opzionale: le segnalazioni senza foto restano disponibili. */
+if (is_readable(__DIR__ . '/psr-report-photos.php')) {
+    require_once __DIR__ . '/psr-report-photos.php';
+}
+
 /**
  * Salva una segnalazione di disservizio proveniente dal relativo percorso guidato.
  */
@@ -1908,6 +1913,17 @@ function dci_save_segnalazione_disservizio() {
         ), 422);
     }
 
+    $report_photos = array();
+    if (!empty($_FILES) || isset($params['report_photo_count'])) {
+        if (!function_exists('psr_report_photos_prepare')) {
+            wp_send_json_error(array('message' => 'Caricamento allegati non disponibile. Riprova senza allegati.'), 503);
+        }
+        $report_photos = psr_report_photos_prepare($_FILES, $params['report_photo_count'] ?? '');
+        if (is_wp_error($report_photos)) {
+            wp_send_json_error(array('message' => $report_photos->get_error_message()), 422);
+        }
+    }
+
     $post_id = wp_insert_post(array(
         'post_type' => 'segnala_disservizio',
         'post_title' => 'Segnalazione in acquisizione',
@@ -1921,6 +1937,12 @@ function dci_save_segnalazione_disservizio() {
         ), 500);
     }
 
+    foreach ($report_photos as $index => $encoded) {
+        if (!add_post_meta($post_id, '_psr_report_photo_' . $index, $encoded, true)) {
+            wp_delete_post($post_id, true);
+            wp_send_json_error(array('message' => 'Impossibile salvare gli allegati. Riprova o invia senza allegati.'), 500);
+        }
+    }
     $ticket_code = 'SEG-' . date_i18n('Ymd') . '-' . str_pad((string) $post_id, 5, '0', STR_PAD_LEFT);
     wp_update_post(array(
         'ID' => $post_id,
@@ -1955,6 +1977,9 @@ function dci_save_segnalazione_disservizio() {
         'motivo' => $motivo,
         'dettagli' => $dettagli_completi,
     );
+    if ($report_photos) {
+        $notification_params['dettagli'] .= "\nAllegati: " . count($report_photos) . ' (consultabili nel pannello riservato)';
+    }
     $mail_sent = dci_queue_richiesta_assistenza_notification($post_id, $notification_params, $ticket_code, 'disservizio');
 
     wp_send_json_success(array(
@@ -2077,6 +2102,42 @@ function dci_send_richiesta_assistenza_notification($postId, $params, $ticket_ti
 /**
  * crea contenuto di tipo Appuntamento
  */
+/**
+ * Controlla lato server lo slot effettivamente esposto dal calendario pubblico.
+ * Nessuna modifica agli orari: si riutilizza la stessa funzione della REST API.
+ */
+function psr_booking_slot_available($office, $appointment) {
+    if (!is_array($office) || !is_array($appointment)) { return false; }
+    $office_id = absint($office['id'] ?? 0);
+    $office_post = $office_id ? get_post($office_id) : null;
+    if (!$office_post || $office_post->post_type !== 'unita_organizzativa'
+        || $office_post->post_status !== 'publish') { return false; }
+
+    $start_raw = $appointment['startDate'] ?? null;
+    $end_raw = $appointment['endDate'] ?? null;
+    if (!is_string($start_raw) || !is_string($end_raw)
+        || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $start_raw)
+        || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $end_raw)) { return false; }
+
+    $start = DateTime::createFromFormat('!Y-m-d\TH:i', $start_raw, wp_timezone());
+    $end = DateTime::createFromFormat('!Y-m-d\TH:i', $end_raw, wp_timezone());
+    if (!$start || !$end || $start->format('Y-m-d\TH:i') !== $start_raw
+        || $end->format('Y-m-d\TH:i') !== $end_raw || $end <= $start
+        || $start <= new DateTime('now', wp_timezone())) { return false; }
+
+    $request = new WP_REST_Request('GET', '/wp/v2/appuntamenti/ufficio/');
+    $request->set_param('id', $office_id);
+    $request->set_param('month', (int) $start->format('n'));
+    $request->set_param('year', (int) $start->format('Y'));
+    $available = dci_get_appuntamenti_ufficio($request);
+    if (!is_array($available)) { return false; }
+    foreach ($available as $slot) {
+        if (is_array($slot) && ($slot['startDate'] ?? null) === $start_raw
+            && ($slot['endDate'] ?? null) === $end_raw) { return true; }
+    }
+    return false;
+}
+
 function dci_save_appuntamento(){
 
     $params = wp_unslash($_POST);
@@ -2097,6 +2158,14 @@ function dci_save_appuntamento(){
 
     if (array_key_exists('appointment', $params) && $params['appointment'] !== 'null') {
         $appointment_obj = json_decode($params['appointment'], true);
+    }
+
+    $office_obj = isset($params['office']) && is_string($params['office'])
+        ? json_decode($params['office'], true) : null;
+    if (!psr_booking_slot_available($office_obj, $appointment_obj)) {
+        wp_send_json_error(array(
+            'message' => 'L’orario richiesto non è disponibile per l’ufficio selezionato. Aggiorna il calendario e riprova.'
+        ), 422);
     }
 
     $appointment_start = !empty($appointment_obj['startDate'])

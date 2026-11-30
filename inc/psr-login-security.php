@@ -6,6 +6,15 @@
  */
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__ . '/psr-auth-hardening.php';
+require_once __DIR__ . '/psr-account-rate.php';
+if (is_readable(__DIR__ . '/psr-otp-smtp.php')) {
+    require_once __DIR__ . '/psr-otp-smtp.php';
+}
+/** Modulo opzionale, fail-closed: se manca, torna il normale OTP email. */
+$psr_trust_module = __DIR__ . '/psr-trusted-browser.php';
+if (is_file($psr_trust_module) && is_readable($psr_trust_module)) {
+    require_once $psr_trust_module;
+}
 
 /** Rifiuta array/oggetti nei campi scalari prima delle funzioni di autenticazione. */
 function psr_login_request_shape_valid($sources) {
@@ -33,12 +42,12 @@ add_action('login_init', 'psr_login_validate_request_shape', -10);
 /** Difesa del modulo: controlla la rete prima di mostrare form o emettere OTP. */
 function psr_login_access_error() {
     if ((defined('WP_CLI') && WP_CLI) || (defined('DOING_CRON') && DOING_CRON)) { return null; }
-    if (!empty($GLOBALS['psr_auth_password_busy'])) { return new WP_Error('psr_login_busy', 'Accesso gia\' in verifica da questa rete. Riprova tra pochi secondi.'); }
+    if (!empty($GLOBALS['psr_auth_password_busy'])) { return new WP_Error('psr_login_busy', 'Accesso temporaneamente sospeso per motivi di sicurezza. Attendi qualche secondo e riprova.'); }
     if (!function_exists('psr_geo_decision') || !empty(psr_geo_decision()['blocked'])) {
         return new WP_Error('psr_login_ip_denied', 'Accesso riservato a connessioni da IP italiani verificati.');
     }
     if (psr_login_rate_blocked(psr_login_ip())) {
-        return new WP_Error('psr_login_blocked', 'Troppi tentativi di accesso. Riprova piu\' tardi.');
+        return new WP_Error('psr_login_blocked', 'Accesso temporaneamente bloccato per motivi di sicurezza a causa dei troppi tentativi. Attendi alcuni minuti e riprova.');
     }
     return null;
 }
@@ -183,9 +192,31 @@ function psr_login_rate_state($ip) {
 function psr_login_rate_blocked($ip) {
     if (!$ip) { return 0; }
     $state = psr_login_rate_state($ip);
-    return max(0, (int) ($state['until'] ?? 0) - time());
+    // v4: soltanto ban manuali ed IP esteri con probe di autenticazione.
+    // I vecchi ban automatici da password NON possono piu' bloccare un ufficio.
+    if (!empty($state['site_ban']) || !empty($state['foreign_probe'])) {
+        return max(0, (int)($state['until'] ?? 0) - time());
+    }
+    if ((int)($state['until'] ?? 0) > 0 && !empty($GLOBALS['psr_geo_request_decision'])
+        && ($GLOBALS['psr_geo_request_decision']['country'] ?? '') === 'IT'
+        && empty($GLOBALS['psr_geo_request_decision']['blocked'])) {
+        // Pulizia opportunistica: una sola scrittura per IP italiano.
+        $lock = psr_auth_lock('rate|' . psr_login_ip_key($ip), 0);
+        if ($lock) {
+            try {
+                $current = psr_login_rate_state($ip);
+                if (empty($current['site_ban']) && empty($current['foreign_probe'])) {
+                    delete_transient(psr_login_ip_key($ip));
+                    if (function_exists('psr_center_remove_ip')) { psr_center_remove_ip($ip); }
+                }
+            } finally { psr_auth_unlock($lock); }
+        }
+    }
+    return 0;
 }
 function psr_login_rate_failure($ip, $reason = 'password', $username = '', $source = 'login') {
+    // Compatibilita': nessun chiamante esterno puo' bannare una sede con password/OTP errati.
+    if ($reason !== 'auth_probe') { return psr_account_rate_failure($ip, (string)$username, $reason); }
     if ($ip === '') { return; }
     $lock = psr_auth_lock('rate|' . psr_login_ip_key($ip));
     if (!$lock) { return false; }
@@ -196,6 +227,7 @@ function psr_login_rate_failure($ip, $reason = 'password', $username = '', $sour
         $state = array('n'=>0,'until'=>0,'start'=>$now);
     }
     $state['n'] = (int) ($state['n'] ?? 0) + 1;
+    if ($reason === 'auth_probe') { $state['foreign_probe'] = true; }
     // 5 errori: 10 minuti; 10: 1 ora; 15: 1 giorno; 25: ban 7 giorni.
     $count = $state['n'];
     if ($count >= 25) { $state['until'] = max((int)$state['until'], $now + 7 * DAY_IN_SECONDS); }
@@ -226,27 +258,36 @@ function psr_login_auth_precheck($user, $username, $password) {
     if (defined('WP_CLI') && WP_CLI) { return $user; }
     $access=psr_login_access_error();
     if (is_wp_error($access)) { return $access; }
+    // Prima esegui CAPTCHA (priority 12): i bot non causano lookup account se sbagliano.
+    if (is_wp_error($user)) { return $user; }
+    $ip = psr_login_ip();
+    $username = is_string($username) ? $username : '';
+    $remaining = psr_login_rate_blocked($ip);
+    if ($remaining || ($username !== '' && (psr_account_rate_blocked($ip, $username)
+        || psr_account_rate_unknown_limited($ip, $username)))) {
+        if (function_exists('psr_center_log_limited')) {
+            psr_center_log_limited('login_blocked','warning',$ip,$username,'','login',
+                $remaining ? 'IP sotto blocco manuale/geografico' : 'Limite account/IP',60);
+        }
+        return new WP_Error('psr_login_blocked', 'Accesso temporaneamente bloccato per motivi di sicurezza a causa dei troppi tentativi. Attendi alcuni minuti e riprova.');
+    }
+    // Richieste gia' bloccate non acquisiscono lock o slot di controllo password.
     if ($username!=='' && $password!=='' && empty($GLOBALS['psr_auth_capacity_lock'])) {
         $capacity=psr_auth_capacity();
-        if (!$capacity) { $GLOBALS['psr_auth_password_busy']=true; return new WP_Error('psr_login_busy','Servizio accessi occupato. Riprova tra pochi secondi.'); }
+        if (!$capacity) { $GLOBALS['psr_auth_password_busy']=true; return new WP_Error('psr_login_busy','Accesso temporaneamente sospeso per motivi di sicurezza. Attendi qualche secondo e riprova.'); }
         $GLOBALS['psr_auth_capacity_lock']=$capacity;
     }
-    // Un solo controllo password per IP alla volta; contesa non equivale a errore o ban.
-    if (psr_login_ip() !== '' && empty($GLOBALS['psr_auth_password_lock'])) {
-        $lock=psr_auth_lock('password|' . psr_login_ip_key(psr_login_ip()), 0);
-        if (!$lock) { $GLOBALS['psr_auth_password_busy']=true; return new WP_Error('psr_login_busy', 'Accesso gia\' in verifica da questa rete. Riprova tra pochi secondi.'); }
+    // Serializzazione per account/IP, non dell'intera sede. Lo slot globale resta limitato.
+    if ($ip !== '' && $username !== '' && empty($GLOBALS['psr_auth_password_lock'])) {
+        $identity=psr_account_rate_identity($username);
+        $resource='password|' . psr_account_rate_key($ip, $identity['subject']);
+        $lock=psr_auth_lock($resource, 0);
+        if (!$lock) { $GLOBALS['psr_auth_password_busy']=true; return new WP_Error('psr_login_busy', 'Accesso temporaneamente sospeso per motivi di sicurezza. Attendi qualche secondo e riprova.'); }
         $GLOBALS['psr_auth_password_lock']=$lock;
-    }
-    $remaining = psr_login_rate_blocked(psr_login_ip());
-    if ($remaining) {
-        if (function_exists('psr_center_log_limited')) {
-            psr_center_log_limited('login_blocked','warning',psr_login_ip(),(string)$username,'','login','Accesso negato: IP gia bloccato',60);
-        }
-        return new WP_Error('psr_login_blocked', 'Troppi tentativi di accesso. Riprova piu\' tardi.');
     }
     return $user;
 }
-add_filter('authenticate', 'psr_login_auth_precheck', 1, 3);
+add_filter('authenticate', 'psr_login_auth_precheck', 15, 3);
 
 function psr_login_failed_password($username, $error = null) {
     if ($error instanceof WP_Error) {
@@ -256,7 +297,7 @@ function psr_login_failed_password($username, $error = null) {
         // Account inesistente o password errata sono i soli errori conteggiati.
         if (!array_intersect($codes, array('incorrect_password','invalid_username','invalid_email','authentication_failed','invalid_password','invalid_credentials'))) { return; }
     }
-    psr_login_rate_failure(psr_login_ip(), 'password', $username);
+    psr_account_rate_failure(psr_login_ip(), (string)$username, 'password');
 }
 add_action('wp_login_failed', 'psr_login_failed_password', 10, 2);
 
@@ -345,7 +386,9 @@ function psr_login_email_matches($pending, $ticket, $code) {
         && hash_equals($expected, psr_login_email_digest($ticket, (string)$code));
 }
 /** Limiti anti-abuso per ogni account e per IP, senza penalizzare tutti gli utenti. */
-function psr_login_email_can_send($user) {
+function psr_login_email_can_send($user, &$reservation = null, &$error = null) {
+    $reservation = null;
+    $error = new WP_Error('psr_login_email_busy', 'Invio OTP temporaneamente sospeso per motivi di sicurezza. Attendi qualche secondo e riprova.');
     if (!($user instanceof WP_User)) { return false; }
     $key = '_psr_login_email_limit_' . (int)$user->ID;
     $ip = psr_login_ip();
@@ -362,7 +405,10 @@ function psr_login_email_can_send($user) {
         if (!is_array($istate) || time()-(int)($istate['start']??0)>=HOUR_IN_SECONDS) {
             $istate=array('start'=>time(),'n'=>0);
         }
-        if ((int)$istate['n'] >= 30) { return false; }
+        if ((int)$istate['n'] >= 180) {
+            $error = new WP_Error('psr_login_email_ip_limit', 'Invio OTP temporaneamente limitato per motivi di sicurezza. Riprova più tardi.');
+            return false;
+        }
     }
 
     $now = time();
@@ -370,16 +416,42 @@ function psr_login_email_can_send($user) {
     if (!is_array($state) || $now - (int)($state['start'] ?? 0) >= HOUR_IN_SECONDS) {
         $state = array('start'=>$now, 'last'=>0, 'n'=>0);
     }
-    if ((int)($state['last'] ?? 0) > $now - 60 || (int)($state['n'] ?? 0) >= 10) { return false; }
+    if ((int)($state['n'] ?? 0) >= 10) {
+        $error = new WP_Error('psr_login_email_user_limit', 'Limite orario OTP del tuo account raggiunto per motivi di sicurezza. Riprova più tardi.');
+        return false;
+    }
+    $retry_at = (int)($state['retry_at'] ?? ((int)($state['last'] ?? 0) + 60));
+    if ($retry_at > $now) {
+        $error = new WP_Error('psr_login_email_throttled', 'Invio OTP temporaneamente limitato per motivi di sicurezza. Riprova tra ' . ($retry_at - $now) . ' secondi.');
+        return false;
+    }
     $state['last'] = $now;
+    $state['retry_at'] = $now + 60;
+    $state['reservation'] = bin2hex(random_bytes(16));
     $state['n'] = (int)$state['n'] + 1;
     if (!set_transient($key, $state, HOUR_IN_SECONDS)) { return false; }
     if ($ip_key !== '') {
         $istate['n']++;
         if (!set_transient($ip_key, $istate, HOUR_IN_SECONDS)) { return false; }
     }
+    $reservation = $state['reservation'];
     return true;
     } finally { foreach(array_reverse($locks) as $lock) { psr_auth_unlock($lock); } }
+}
+/** Solo un errore di trasporto confermato abbrevia la pausa; mai azzerare le quote. */
+function psr_login_email_mark_failed($user, $reservation) {
+    if (!($user instanceof WP_User) || !is_string($reservation) || $reservation === '') { return; }
+    $key = '_psr_login_email_limit_' . (int)$user->ID;
+    $lock = psr_auth_lock('mail|' . $key);
+    if (!$lock) { return; }
+    try {
+        $state = psr_auth_fresh_transient($key);
+        if (!is_array($state) || !hash_equals((string)($state['reservation'] ?? ''), $reservation)) { return; }
+        $ttl = (int)($state['start'] ?? 0) + HOUR_IN_SECONDS - time();
+        if ($ttl <= 0) { return; }
+        $state['retry_at'] = min((int)$state['retry_at'], time() + 15);
+        set_transient($key, $state, $ttl);
+    } finally { psr_auth_unlock($lock); }
 }
 /** Dati indicativi della richiesta OTP, senza usare header proxy non attendibili. */
 function psr_login_mail_request_details($timestamp, $ip) {
@@ -423,15 +495,20 @@ function psr_login_email_issue($user, $ticket, &$pending) {
     if (!function_exists('wp_mail') || !function_exists('random_int')) {
         return new WP_Error('psr_login_email_unavailable', 'Servizio OTP via email non disponibile. Accesso negato.');
     }
-    if (!psr_login_email_can_send($user)) {
-        return new WP_Error('psr_login_email_throttled', 'Troppi invii OTP oppure richiesta troppo ravvicinata. Riprovare piu\' tardi.');
-    }
+    $reservation = null; $limit_error = null;
+    if (!psr_login_email_can_send($user, $reservation, $limit_error)) { return $limit_error; }
     $now = time();
     $code = str_pad((string)random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
     $pending['digest'] = psr_login_email_digest($ticket, $code);
     $pending['code_expires'] = min($now + 300, (int)($pending['deadline'] ?? ($now + 300)));
     $pending['sent_at'] = $now;
+    // The owner always uses the unchanged WordPress/Plesk transport, even when SMTP is enabled or broken.
+    $use_dedicated_smtp = !psr_login_main_admin($user) && function_exists('psr_otp_smtp_for_user')
+        && psr_otp_smtp_for_user((int)$user->ID);
     $subject = '[PSR] Codice di accesso WordPress';
+    if ($use_dedicated_smtp) {
+        $subject = '[' . wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES) . '] Codice di accesso WordPress';
+    }
     $ip = psr_login_ip();
     $info = psr_login_mail_request_details($now, $ip);
     $body = "PSR SECURITY  |  VERIFICA ACCESSO\n";
@@ -450,12 +527,25 @@ function psr_login_email_issue($user, $ticket, &$pending) {
     $body .= "IP e Paese riguardano la connessione, non la persona.\n";
     $body .= "Browser, sistema e dispositivo sono indicativi (User-Agent).\n";
     $body .= "Messaggio automatico PSR - non rispondere.\n";
-    $GLOBALS['psr_auth_sensitive_mail']=array('to'=>$email,'subject'=>$subject,'message'=>$body,'headers'=>array('Content-Type: text/plain; charset=UTF-8'));
-    try { $sent = wp_mail($email, $subject, $body, array('Content-Type: text/plain; charset=UTF-8')); }
-    catch (Throwable $e) { $sent = false; }
-    finally { psr_auth_mail_done(); }
+    if ($use_dedicated_smtp) {
+        // Explicit opt-in per Comune. A failed dedicated transport never falls back silently.
+        $sent = function_exists('psr_otp_smtp_send')
+            ? psr_otp_smtp_send($email, $subject, $body)
+            : new WP_Error('psr_otp_smtp_module_missing', 'Servizio OTP temporaneamente non disponibile.');
+        if (is_wp_error($sent)) {
+            psr_login_email_mark_failed($user, $reservation);
+            unset($pending['digest'], $pending['code_expires']);
+            return $sent;
+        }
+    } else {
+        $GLOBALS['psr_auth_sensitive_mail']=array('to'=>$email,'subject'=>$subject,'message'=>$body,'headers'=>array('Content-Type: text/plain; charset=UTF-8'));
+        try { $sent = wp_mail($email, $subject, $body, array('Content-Type: text/plain; charset=UTF-8')); }
+        catch (Throwable $e) { $sent = false; }
+        finally { psr_auth_mail_done(); }
+    }
     // Restituzione true da wp_mail significa accettazione dal trasporto, NON consegna garantita.
     if (!$sent) {
+        psr_login_email_mark_failed($user, $reservation);
         unset($pending['digest'], $pending['code_expires']);
         return new WP_Error('psr_login_email_send_failed', 'Invio OTP non riuscito. Verificare SMTP da Plesk: accesso negato.');
     }
@@ -691,13 +781,60 @@ function psr_login_cancel_ticket($ticket) {
     if ($ticket !== '') { delete_transient(psr_login_pending_key($ticket)); }
     psr_login_set_pending_cookie('', time()-3600);
 }
+/** Il core puo' aggiornare l'hash durante wp_authenticate, lasciando il WP_User precedente. */
+function psr_login_current_password_hash($user) {
+    global $wpdb;
+    if (!($user instanceof WP_User) || (int)$user->ID <= 0) { return ''; }
+    $hash = $wpdb->get_var($wpdb->prepare("SELECT user_pass FROM $wpdb->users WHERE ID=%d", (int)$user->ID));
+    return is_string($hash) ? $hash : '';
+}
+function psr_login_password_stamp_after_auth($user, $password) {
+    $hash = psr_login_current_password_hash($user);
+    if ($hash === '') { return ''; }
+    // Se nel frattempo la password e' cambiata, quella appena fornita deve essere ancora valida.
+    if (!hash_equals((string)$user->user_pass, $hash) &&
+        (!is_string($password) || !wp_check_password($password, $hash, (int)$user->ID))) { return ''; }
+    return hash_hmac('sha256', $hash, wp_salt('auth'));
+}
+function psr_login_reusable_pending($user, $stamp) {
+    list($ticket, $pending) = psr_login_pending();
+    return $stamp !== '' && is_array($pending) && (int)$pending['uid'] === (int)$user->ID &&
+        hash_equals((string)($pending['password_stamp'] ?? ''), $stamp) ? $pending : false;
+}
 function psr_login_start_otp($user, $username, $password) {
     $error = psr_login_access_error();
     if (is_wp_error($error)) { return $error; }
     if (!psr_login_requires_otp($user) || (defined('WP_CLI') && WP_CLI)) { return $user; }
+    if (psr_account_rate_blocked(psr_login_ip(), $user->user_login) > 0) {
+        return new WP_Error('psr_login_account_limited', 'Accesso temporaneamente bloccato per motivi di sicurezza a causa dei troppi tentativi. Attendi alcuni minuti e riprova.');
+    }
     // Niente bypass via XML-RPC, REST, application passwords, login alternativi.
     if (!psr_login_interactive()) {
         return new WP_Error('psr_login_interactive_only', 'Accesso WordPress disponibile solo tramite login con OTP via email.');
+    }
+    /*
+     * Skip dell'OTP solamente per un browser che ha GIA' superato un OTP
+     * su questo specifico Comune, e solo dall'IP esatto dell'ufficio.
+     * Password, CAPTCHA, rate-limit, controlli geografici e session proof
+     * vengono comunque verificati da questo login e da PSR Session Guard.
+     */
+    if (function_exists('psr_trust_can_login') && psr_trust_can_login($user)) {
+        $office_login = array('remember' => !empty($_POST['rememberme']));
+        psr_login_grant_session($user, $office_login);
+        psr_account_rate_clear(psr_login_ip(), $user->user_login);
+        $redirect = isset($_REQUEST['redirect_to']) && is_string($_REQUEST['redirect_to'])
+            ? wp_unslash($_REQUEST['redirect_to']) : '';
+        wp_safe_redirect(wp_validate_redirect($redirect, admin_url()) ?: admin_url());
+        exit;
+    }
+    $stamp = psr_login_password_stamp_after_auth($user, $password);
+    if ($stamp === '') {
+        return new WP_Error('psr_login_credentials_changed', 'La verifica delle credenziali non è più valida. Ripeti il login.');
+    }
+    // Dopo password e controlli di sicurezza, riprendi solo il ticket valido di questo browser/account.
+    if (psr_login_reusable_pending($user, $stamp)) {
+        wp_safe_redirect(add_query_arg('action', 'psr_mfa', wp_login_url()));
+        exit;
     }
     if (!function_exists('random_bytes')) {
         return new WP_Error('psr_login_crypto_missing', 'Generatore crittografico OTP non disponibile. Accesso negato.');
@@ -706,7 +843,7 @@ function psr_login_start_otp($user, $username, $password) {
     $now = time();
     $pending = array(
         'uid'=>(int)$user->ID, 'created'=>$now, 'deadline'=>$now + 900,
-        'password_stamp'=>hash_hmac('sha256',(string)$user->user_pass,wp_salt('auth')),
+        'password_stamp'=>$stamp,
         'ua'=>hash('sha256', (string)($_SERVER['HTTP_USER_AGENT'] ?? '')),
         'ip'=>psr_login_ip(), 'tries'=>0, 'resends'=>0,
         'remember'=>!empty($_POST['rememberme']),
@@ -748,7 +885,7 @@ function psr_login_grant_session($user, $pending) {
         wp_die('PSR richiede HTTPS riconosciuto da WordPress per proteggere le sessioni. Verificare TLS/proxy da Plesk prima di accedere.', 'PSR - HTTPS richiesto', array('response'=>503));
     }
     $lock=psr_auth_lock('session|' . (int)$user->ID);
-    if (!$lock) { wp_die('Creazione sessione gia\' in corso. Riprova.', '', array('response'=>503)); }
+    if (!$lock) { wp_die('Accesso temporaneamente sospeso per motivi di sicurezza. Attendi qualche secondo e riprova.', '', array('response'=>503)); }
     $GLOBALS['psr_auth_session_lock']=$lock;
     try {
     wp_cache_delete((int)$user->ID, 'user_meta');
@@ -777,7 +914,7 @@ function psr_login_otp_page() {
     $raw_ticket=$_COOKIE[psr_login_cookie_name()]??'';
     if (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && is_string($raw_ticket) && preg_match('/^[a-f0-9]{64}$/D',$raw_ticket)) {
         $otp_lock=psr_auth_lock('otp|' . $raw_ticket);
-        if (!$otp_lock) { wp_die('Verifica OTP gia\' in corso. Riprova tra pochi secondi.', '', array('response'=>429)); }
+        if (!$otp_lock) { wp_die('Accesso temporaneamente sospeso per motivi di sicurezza. Attendi qualche secondo e riprova.', '', array('response'=>429)); }
     }
     list($ticket, $pending) = psr_login_pending();
     if (psr_login_rate_blocked(psr_login_ip())) { psr_login_cancel_ticket($ticket); $pending = false; }
@@ -785,10 +922,16 @@ function psr_login_otp_page() {
         wp_die('Verifica scaduta o non valida. <a href="' . esc_url(wp_login_url()) . '">Ricomincia dal login</a>.', 'PSR - OTP email', array('response'=>403));
     }
     $user = get_userdata((int)$pending['uid']);
-    if (!psr_login_requires_otp($user) ||
+    $current_hash = psr_login_current_password_hash($user);
+    if (!psr_login_requires_otp($user) || $current_hash === '' ||
         !hash_equals((string)($pending['password_stamp']??''),
-            hash_hmac('sha256',(string)($user instanceof WP_User ? $user->user_pass : ''),wp_salt('auth')))) {
+            hash_hmac('sha256',$current_hash,wp_salt('auth')))) {
         psr_login_cancel_ticket($ticket); wp_die('Account o credenziali non piu valide.');
+    }
+    if (psr_account_rate_blocked(psr_login_ip(), $user->user_login) > 0) {
+        psr_login_cancel_ticket($ticket);
+        wp_die('Accesso temporaneamente bloccato per motivi di sicurezza a causa dei troppi tentativi. Attendi alcuni minuti e riprova.',
+            'PSR - Account temporaneamente limitato', array('response'=>403));
     }
     $message = '';
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
@@ -802,15 +945,27 @@ function psr_login_otp_page() {
             } elseif ((int)($pending['sent_at'] ?? 0) > time() - 60) {
                 $message = 'Attendi almeno 60 secondi prima del reinvio.';
             } else {
-                $pending['resends'] = (int)($pending['resends'] ?? 0) + 1;
-                $sent = psr_login_email_issue($user, $ticket, $pending);
+                // Prepara un nuovo OTP senza modificare il ticket salvato se SMTP fallisce.
+                $next_pending = $pending;
+                $sent = psr_login_email_issue($user, $ticket, $next_pending);
                 if (!is_wp_error($sent)) {
-                    if (!set_transient(psr_login_pending_key($ticket), $pending, max(1, $pending['code_expires'] - time()))) {
+                    $next_pending['resends'] = (int)($pending['resends'] ?? 0) + 1;
+                    if (!set_transient(psr_login_pending_key($ticket), $next_pending, max(1, $next_pending['code_expires'] - time()))) {
                         psr_login_cancel_ticket($ticket); wp_die('Verifica non salvata. Ricomincia dal login.', '', array('response'=>503));
                     }
+                    $pending = $next_pending;
                     psr_login_set_pending_cookie($ticket, $pending['code_expires']);
                     $message = 'Nuovo codice richiesto: controlla la posta. Il codice precedente non e\' piu\' valido.';
-                } else { $message = $sent->get_error_message(); }
+                    if (function_exists('psr_center_log_event')) {
+                        psr_center_log_event('otp_resent', 'info', psr_login_ip(), $user->user_login, '', 'otp',
+                            'Reinvio OTP confermato dal trasporto; codice precedente invalidato');
+                    }
+                } else {
+                    $message = $sent->get_error_message();
+                    if (function_exists('psr_center_log_event')) {
+                        psr_center_log_event('otp_delivery_failed','warning',psr_login_ip(),$user->user_login,'','otp', $sent->get_error_code());
+                    }
+                }
             }
         } else {
             $input = (isset($_POST['psr_otp']) && is_string($_POST['psr_otp'])) ? trim(wp_unslash($_POST['psr_otp'])) : '';
@@ -824,27 +979,24 @@ function psr_login_otp_page() {
                 if (psr_login_main_admin($user) && !get_option('_psr_login_email_to', '')) {
                     update_option('_psr_login_email_to', psr_login_email_target($user), false);
                 }
-                if (psr_login_ip() !== '') {
-                    $rate_lock=psr_auth_lock('rate|' . psr_login_ip_key(psr_login_ip()));
-                    if ($rate_lock) {
-                        try {
-                            delete_transient(psr_login_ip_key(psr_login_ip()));
-                            if (function_exists('psr_center_remove_ip')) { psr_center_remove_ip(psr_login_ip()); }
-                        } finally { psr_auth_unlock($rate_lock); }
-                    }
-                }
+                // L'OTP valido azzera solo gli errori di questo account/IP, MAI ban di rete manuali.
+                psr_account_rate_clear(psr_login_ip(), $user->user_login);
                 if (function_exists('psr_center_log_event')) {
                     psr_center_log_event('otp_verified','info',psr_login_ip(),$user->user_login,'','otp','Codice monouso verificato');
                 }
                 psr_auth_unlock($otp_lock);
                 psr_login_grant_session($user, $pending);
+                // Prima associazione del browser SOLO dopo OTP valido.
+                if (function_exists('psr_trust_after_otp')) {
+                    psr_trust_after_otp($user);
+                }
                 wp_safe_redirect($pending['redirect']); exit;
             }
             $pending['tries'] = (int)$pending['tries'] + 1;
-            psr_login_rate_failure(psr_login_ip(), 'otp', $user->user_login);
-            if ($pending['tries'] >= 5 || psr_login_rate_blocked(psr_login_ip())) {
+            psr_account_rate_failure(psr_login_ip(), $user->user_login, 'otp');
+            if ($pending['tries'] >= 5 || psr_account_rate_blocked(psr_login_ip(), $user->user_login) || psr_login_rate_blocked(psr_login_ip())) {
                 psr_login_cancel_ticket($ticket);
-                wp_die('Troppi codici errati. Ricomincia dal login dopo il blocco.', 'PSR - OTP email', array('response'=>403));
+                wp_die('Accesso temporaneamente bloccato per motivi di sicurezza: troppi codici OTP errati. Attendi alcuni minuti, poi ricomincia dal login.', 'PSR - OTP email', array('response'=>403));
             }
             if (!set_transient(psr_login_pending_key($ticket), $pending, max(1, (int)$pending['code_expires'] - time()))) {
                 psr_login_cancel_ticket($ticket); wp_die('Verifica non salvata. Ricomincia dal login.', '', array('response'=>503));

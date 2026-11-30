@@ -680,9 +680,8 @@ function dci_at_admin_document_state($states, $post) {
         return $states;
     }
     if ($post->post_status === 'draft') {
-        $states['draft'] = '<span class="dci-at-list-status is-draft">' . esc_html__('Bozza', 'design_comuni_italia') . '</span>';
-    } elseif ($post->post_status === 'publish') {
-        $states['dci_at_published'] = '<span class="dci-at-list-status is-published">' . esc_html__('Pubblicato', 'design_comuni_italia') . '</span>';
+        // WordPress rende gli stati nella propria etichetta testuale in grassetto.
+        $states['draft'] = __('Bozza', 'design_comuni_italia');
     }
     return $states;
 }

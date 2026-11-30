@@ -555,9 +555,9 @@ function dci_at_render_admin_category_filter($post_type, $which) {
                 <section class="dci-at-modal-summary" aria-label="Riepilogo risultati">
                     <h3>Riepilogo risultati</h3>
                     <div class="dci-at-modal-donut" aria-hidden="true"><div><strong id="dci-at-modal-found">0</strong><span>voci trovate</span></div></div>
-                    <div class="dci-at-modal-stat"><i class="visible"></i>Visibili standard<strong data-summary="visible">0</strong></div>
-                    <div class="dci-at-modal-stat"><i class="hidden"></i>Nascoste<strong data-summary="hidden">0</strong></div>
-                    <div class="dci-at-modal-stat"><i class="custom"></i>Personalizzate visibili<strong data-summary="custom">0</strong></div>
+                    <div class="dci-at-modal-stat"><i class="stat-visible"></i>Visibili standard<strong data-summary="visible">0</strong></div>
+                    <div class="dci-at-modal-stat"><i class="stat-hidden"></i>Nascoste<strong data-summary="hidden">0</strong></div>
+                    <div class="dci-at-modal-stat"><i class="stat-custom"></i>Personalizzate visibili<strong data-summary="custom">0</strong></div>
                 </section>
             </aside>
             <section class="dci-at-modal-main" aria-label="Elenco categorie">

@@ -602,9 +602,18 @@ function dci_at_render_admin_category_filter($post_type, $which) {
                     <button type="button" data-status="hidden" aria-pressed="false"><span data-icon="hidden"></span><span>Voci nascoste</span><strong data-count="hidden">0</strong></button>
                     <button type="button" data-status="external" aria-pressed="false"><span data-icon="external"></span><span>Collegamenti esterni</span><strong data-count="external">0</strong></button>
                 </div>
-                <section class="dci-at-document-filters" aria-labelledby="dci-at-document-title">
-                    <h3 id="dci-at-document-title">Filtri documenti</h3>
-                    <p>Combinabili con le categorie selezionate.</p>
+                <section class="dci-at-modal-summary" aria-label="Riepilogo risultati">
+                    <h3>Riepilogo risultati</h3>
+                    <div class="dci-at-modal-donut" aria-hidden="true"><div><strong id="dci-at-modal-found">0</strong><span>voci trovate</span></div></div>
+                    <div class="dci-at-modal-stat"><i class="stat-visible"></i>Visibili standard<strong data-summary="visible">0</strong></div>
+                    <div class="dci-at-modal-stat"><i class="stat-hidden"></i>Nascoste<strong data-summary="hidden">0</strong></div>
+                    <div class="dci-at-modal-stat"><i class="stat-custom"></i>Personalizzate visibili<strong data-summary="custom">0</strong></div>
+                </section>
+            </aside>
+            <section class="dci-at-modal-main" aria-label="Elenco categorie">
+                <details class="dci-at-document-filters" id="dci-at-document-filters" data-today="<?php echo esc_attr(current_time('Y-m-d')); ?>">
+                    <summary><span>Filtri documenti</span><strong id="dci-at-document-count">0 attivi</strong></summary>
+                    <div class="dci-at-document-grid">
                     <label class="dci-at-document-field"><span>Periodo di pubblicazione</span>
                         <select id="dci-at-document-period">
                             <option value="custom">Intervallo personalizzato / tutti</option>
@@ -629,20 +638,15 @@ function dci_at_render_admin_category_filter($post_type, $which) {
                             <?php foreach ($authors as $author) : ?>
                                 <option value="<?php echo esc_attr($author->ID); ?>" <?php selected($document_filters['dci_at_author'], (string) $author->ID); ?>><?php echo esc_html($author->display_name . ' (#' . $author->ID . ')'); ?></option>
                             <?php endforeach; ?>
+                            <?php if ($document_filters['dci_at_author'] && !in_array((int) $document_filters['dci_at_author'], array_map(static function ($author) { return (int) $author->ID; }, $authors), true)) : ?>
+                                <option value="<?php echo esc_attr($document_filters['dci_at_author']); ?>" selected>Autore ID <?php echo esc_html($document_filters['dci_at_author']); ?></option>
+                            <?php endif; ?>
                         </select>
                     </label>
+                    </div>
                     <p id="dci-at-document-error" role="alert" hidden></p>
                     <p class="dci-at-document-note">Il filtro mese nativo di WordPress resta combinabile. Reimposta filtri lo azzera.</p>
-                </section>
-                <section class="dci-at-modal-summary" aria-label="Riepilogo risultati">
-                    <h3>Riepilogo risultati</h3>
-                    <div class="dci-at-modal-donut" aria-hidden="true"><div><strong id="dci-at-modal-found">0</strong><span>voci trovate</span></div></div>
-                    <div class="dci-at-modal-stat"><i class="stat-visible"></i>Visibili standard<strong data-summary="visible">0</strong></div>
-                    <div class="dci-at-modal-stat"><i class="stat-hidden"></i>Nascoste<strong data-summary="hidden">0</strong></div>
-                    <div class="dci-at-modal-stat"><i class="stat-custom"></i>Personalizzate visibili<strong data-summary="custom">0</strong></div>
-                </section>
-            </aside>
-            <section class="dci-at-modal-main" aria-label="Elenco categorie">
+                </details>
                 <div class="dci-at-modal-controls">
                     <label class="dci-at-modal-search"><span data-icon="search"></span><span class="screen-reader-text">Cerca una voce</span><input id="dci-at-modal-search" type="search" placeholder="Cerca una voce (es. affidamento, bandi...)"></label>
                     <label><span class="screen-reader-text">Stato</span><select id="dci-at-modal-status"><option value="all">Stato: Tutti</option><option value="visible">Visibili</option><option value="custom">Personalizzate</option><option value="hidden">Nascoste</option><option value="external">Collegamenti esterni</option></select></label>
@@ -691,6 +695,9 @@ function dci_at_filter_admin_elements_by_category($query) {
     if ($filters['dci_at_year']) {
         $dates[] = ['year' => (int) $filters['dci_at_year'], 'column' => 'post_date'];
     }
+    if ($filters['dci_at_from'] && $filters['dci_at_to'] && $filters['dci_at_from'] > $filters['dci_at_to']) {
+        $query->set('post__in', [0]);
+    }
     if ($filters['dci_at_from'] || $filters['dci_at_to']) {
         $range = ['column' => 'post_date', 'inclusive' => true];
         foreach (['dci_at_from' => 'after', 'dci_at_to' => 'before'] as $key => $bound) {
@@ -717,7 +724,12 @@ function dci_at_filter_admin_elements_by_category($query) {
         $author_id = (int) $filters['dci_at_author'];
         $existing_authors = $query->get('author__in');
         $allowed = $existing_authors ? array_intersect(array_map('intval', (array) $existing_authors), [$author_id]) : [$author_id];
-        $query->set('author__in', $allowed ? array_values($allowed) : [0]);
+        $native_author = (int) $query->get('author');
+        if (!$allowed || ($native_author > 0 && $native_author !== $author_id)) {
+            $query->set('post__in', [0]);
+        } else {
+            $query->set('author__in', array_values($allowed));
+        }
     }
 
     $term_ids = dci_at_admin_list_term_ids();

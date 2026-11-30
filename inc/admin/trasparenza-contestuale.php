@@ -447,15 +447,63 @@ function dci_at_render_admin_category_filter($post_type, $which) {
 
     $selected = dci_at_admin_list_term_id();
     $entries = dci_at_get_admin_category_tree($terms);
+    $term_map = [];
+    $custom_types = function_exists('dci_elemento_trasparenza_get_custom_type_terms')
+        ? dci_elemento_trasparenza_get_custom_type_terms() : [];
+    $automatic_sections = function_exists('dci_trasparenza_internal_custom_sections_enabled')
+        && dci_trasparenza_internal_custom_sections_enabled();
+    $political_slugs = ['il-sindaco', 'sindaco', 'giunta-comunale', 'consiglio-comunale'];
+    $parent_ids = [];
+    foreach ($terms as $term) {
+        $term_map[(int) $term->term_id] = $term;
+        $parent_ids[(int) $term->parent] = true;
+    }
+    update_termmeta_cache(array_keys($term_map));
     ?>
     <label for="dci-at-list-term" class="screen-reader-text"><?php esc_html_e('Filtra per categoria Trasparenza', 'design_comuni_italia'); ?></label>
     <select id="dci-at-list-term" name="dci_at_term">
         <option value="0" <?php selected($selected, 0); ?>><?php esc_html_e('Tutte le categorie Trasparenza', 'design_comuni_italia'); ?></option>
         <?php foreach ($entries as $entry) {
             $level = $entry['level'];
-            $label = str_repeat("\u{00A0}", 4 * ($level - 1)) . $entry['name'];
+            $term = $term_map[$entry['id']];
+            $visibility = (string) get_term_meta($entry['id'], 'visualizza_elemento', true);
+            // Stessa convenzione della colonna Visibilità della tassonomia.
+            $hidden = !in_array($visibility, ['', '1'], true);
+            $external = trim((string) get_term_meta($entry['id'], 'term_url', true)) !== '';
+            $political = $automatic_sections && (
+                in_array($term->slug, $political_slugs, true)
+                || in_array(sanitize_title($term->name), $political_slugs, true)
+            );
+            $custom = (isset($custom_types[$term->name]) || $political)
+                && function_exists('dci_at_is_mapped_section') && dci_at_is_mapped_section($term);
+
+            $classes = ['dci-at-filter-level--' . min($level, 5)];
+            $states = [];
+            if ($hidden) {
+                $classes[] = 'is-hidden-category';
+                $states['hidden'] = __('Nascosta', 'design_comuni_italia');
+            }
+            if ($custom) {
+                $classes[] = 'is-custom-category';
+                $states['custom'] = __('Personalizzata', 'design_comuni_italia');
+            }
+            if ($external) {
+                $classes[] = 'has-external-link';
+                $states['external'] = __('Collegamento esterno', 'design_comuni_italia');
+            }
+            $suffix = $states ? ' — ' . implode(', ', $states) : '';
+            $label = str_repeat("\u{00A0}", 4 * ($level - 1)) . $entry['name'] . $suffix;
             ?>
-            <option class="dci-at-filter-level--<?php echo esc_attr(min($level, 5)); ?>" data-level="<?php echo esc_attr($level); ?>" data-name="<?php echo esc_attr($entry['name']); ?>" title="<?php echo esc_attr($entry['path']); ?>" value="<?php echo esc_attr($entry['id']); ?>" <?php selected($selected, $entry['id']); ?>><?php echo esc_html($label); ?></option>
+            <option class="<?php echo esc_attr(implode(' ', $classes)); ?>"
+                data-level="<?php echo esc_attr($level); ?>"
+                data-name="<?php echo esc_attr($entry['name']); ?>"
+                data-path="<?php echo esc_attr($entry['path']); ?>"
+                data-branch="<?php echo isset($parent_ids[$entry['id']]) ? '1' : '0'; ?>"
+                data-hidden="<?php echo esc_attr($states['hidden'] ?? ''); ?>"
+                data-custom="<?php echo esc_attr($states['custom'] ?? ''); ?>"
+                data-external="<?php echo esc_attr($states['external'] ?? ''); ?>"
+                title="<?php echo esc_attr($entry['path'] . $suffix); ?>"
+                value="<?php echo esc_attr($entry['id']); ?>" <?php selected($selected, $entry['id']); ?>><?php echo esc_html($label); ?></option>
         <?php } ?>
     </select>
     <?php
@@ -472,6 +520,7 @@ function dci_at_enqueue_admin_category_filter($hook_suffix) {
     }
 
     $assets = get_template_directory_uri() . '/inc/lib/cmb-field-select2-master';
+    wp_enqueue_style('dashicons');
     wp_enqueue_style('pw-select2', $assets . '/css/select2.min.css', [], '4.0.3');
     wp_enqueue_script('pw-select2', $assets . '/js/select2.min.js', ['jquery'], '4.0.3', true);
 
@@ -482,20 +531,68 @@ jQuery(function ($) {
         return;
     }
 
+    function icon(name) {
+        return $('<span>', {
+            'class': 'dashicons dashicons-' + name,
+            'aria-hidden': 'true'
+        });
+    }
+
+    function renderCategory(item, selected) {
+        var option = item.element;
+        if (!option || !option.hasAttribute('data-level')) {
+            return $('<span>', { 'class': 'dci-at-filter-result dci-at-filter-all' })
+                .append(icon('filter'), $('<span>', { 'class': 'dci-at-filter-name' }).text(item.text));
+        }
+
+        var level = Number(option.getAttribute('data-level')) || 1;
+        var branch = option.getAttribute('data-branch') === '1';
+        var hidden = option.getAttribute('data-hidden');
+        var custom = option.getAttribute('data-custom');
+        var external = option.getAttribute('data-external');
+        var $row = $('<span>', {
+            'class': 'dci-at-filter-result dci-at-filter-level--' + Math.min(level, 5),
+            title: option.title
+        });
+        if (!selected) {
+            $row.css('padding-inline-start', ((level - 1) * 18) + 'px');
+        }
+
+        $row.toggleClass('is-hidden-category', !!hidden)
+            .toggleClass('is-custom-category', !!custom)
+            .toggleClass('has-external-link', !!external)
+            .append(icon(level === 1 ? 'category' : branch ? 'portfolio' : 'media-document'))
+            .append($('<span>', { 'class': 'dci-at-filter-name' })
+                .text(option.getAttribute(selected ? 'data-path' : 'data-name')));
+
+        var $states = $('<span>', { 'class': 'dci-at-filter-states' });
+        [
+            { label: hidden, icon: 'hidden', css: 'hidden-category' },
+            { label: custom, icon: 'admin-generic', css: 'custom-category' },
+            { label: external, icon: 'external', css: 'external-category' }
+        ].forEach(function (state) {
+            if (!state.label) {
+                return;
+            }
+            var $state = $('<span>', {
+                'class': 'dci-at-filter-state ' + state.css,
+                title: state.label
+            }).append(icon(state.icon), $('<span>', { 'class': 'screen-reader-text' }).text(state.label));
+            $states.append($state);
+        });
+        if ($states.children().length) {
+            $row.append($states);
+        }
+        return $row;
+    }
+
     $filter.select2({
         width: 'resolve',
         templateResult: function (item) {
-            if (!item.element || !item.element.hasAttribute('data-level')) {
-                return item.text;
-            }
-            var level = Number(item.element.getAttribute('data-level')) || 1;
-            return $('<span>')
-                .addClass('dci-at-filter-result dci-at-filter-level--' + Math.min(level, 5))
-                .css('padding-inline-start', ((level - 1) * 18) + 'px')
-                .text(item.element.getAttribute('data-name'));
+            return item.element ? renderCategory(item, false) : item.text;
         },
         templateSelection: function (item) {
-            return item.element && item.element.title ? item.element.title : item.text;
+            return renderCategory(item, true);
         }
     });
 });

@@ -28,35 +28,84 @@ function dci_at_bulk_move_controls($which) {
         return;
     }
     $options = dci_get_visible_amministrazione_terms();
+    $terms = get_terms(array('taxonomy' => 'tipi_cat_amm_trasp', 'hide_empty' => false));
+    $entries = is_wp_error($terms) ? array() : dci_at_get_admin_category_tree($terms);
+    $term_map = array();
+    if (!is_wp_error($terms)) {
+        foreach ($terms as $term) {
+            $term_map[(int) $term->term_id] = $term;
+        }
+        update_termmeta_cache(array_keys($term_map));
+    }
+    $custom_types = dci_elemento_trasparenza_get_custom_type_terms();
+    $automatic = dci_trasparenza_internal_custom_sections_enabled();
+    $political_slugs = array('il-sindaco', 'sindaco', 'giunta-comunale', 'consiglio-comunale');
     ?>
-    <section id="dci-at-bulk-move" class="dci-at-bulk-move" aria-labelledby="dci-at-bulk-move-title" hidden>
-        <div class="dci-at-bulk-move__heading">
-            <span class="dashicons dashicons-move" aria-hidden="true"></span>
-            <div>
-                <h3 id="dci-at-bulk-move-title">Sposta in un’altra sezione</h3>
-                <p>Assegna gli elementi selezionati a una nuova sezione della Trasparenza.</p>
+    <dialog id="dci-at-bulk-move" class="dci-at-move-dialog" aria-labelledby="dci-at-bulk-move-title">
+        <header class="dci-at-move-header">
+            <div class="dci-at-move-heading-icon" data-icon="move"></div>
+            <div class="dci-at-move-heading">
+                <h2 id="dci-at-bulk-move-title">Sposta in un’altra sezione</h2>
+                <p>Seleziona una destinazione, verifica il riepilogo e conferma.</p>
             </div>
-            <span class="dci-at-bulk-move__limit">Massimo 50 elementi</span>
+            <button type="button" class="dci-at-move-button" data-close aria-label="Chiudi"><span data-icon="close"></span></button>
+        </header>
+        <div class="dci-at-move-steps" aria-label="Fasi dello spostamento">
+            <span data-step="1">1. Destinazione</span><span data-step="2">2. Riepilogo e conferma</span><span data-step="3">3. Esito</span>
         </div>
-        <div class="dci-at-bulk-move__fields">
-        <div class="dci-at-bulk-move__destination">
-        <label for="dci-at-move-target">Sezione di destinazione</label>
-        <select id="dci-at-move-target" name="dci_at_move_target" aria-describedby="dci-at-move-help" disabled>
-            <option value="">Scegli la nuova sezione…</option>
-            <?php foreach ($options as $id => $label) : ?>
-                <?php if ('1' === (string) get_term_meta($id, 'obbligo_non_applicabile', true)) { continue; } ?>
-                <option value="<?php echo esc_attr($id); ?>"><?php echo esc_html($label); ?></option>
-            <?php endforeach; ?>
-        </select>
+        <div class="dci-at-move-body">
+            <p id="dci-at-move-error" role="alert" hidden></p>
+            <section id="dci-at-move-choose">
+                <div class="dci-at-move-columns">
+                    <aside class="dci-at-move-side">
+                        <h3>Elementi selezionati</h3><strong id="dci-at-move-total">0</strong>
+                        <p>Massimo 50 per operazione. Contenuti e allegati non vengono modificati.</p>
+                        <hr><h3>Destinazione</h3><p id="dci-at-move-destination">Nessuna sezione selezionata</p>
+                        <hr><p>Le sezioni nascoste, personalizzate, esterne o non applicabili sono mostrate a scopo informativo e non sono selezionabili.</p>
+                    </aside>
+                    <div class="dci-at-move-tree-panel">
+                        <label class="dci-at-move-search"><span data-icon="search"></span><span class="screen-reader-text">Cerca una sezione</span><input id="dci-at-move-search" type="search" placeholder="Cerca una sezione…"></label>
+                        <div id="dci-at-move-tree" role="group" aria-label="Sezione di destinazione"></div>
+                    </div>
+                </div>
+            </section>
+            <section id="dci-at-move-review" hidden>
+                <h3>Riepilogo dello spostamento</h3>
+                <div class="dci-at-move-review-summary" id="dci-at-move-review-summary"></div>
+                <div class="dci-at-move-table-scroll"><table><thead><tr><th>Elemento</th><th>Sezioni di origine</th><th>Destinazione / stato</th></tr></thead><tbody id="dci-at-move-review-rows"></tbody></table></div>
+                <label class="dci-at-move-confirm"><input id="dci-at-move-confirm" type="checkbox"><span>Confermo di voler sostituire le associazioni delle sezioni indicate per gli elementi idonei.</span></label>
+            </section>
+            <section id="dci-at-move-progress" hidden>
+                <h3 id="dci-at-move-progress-title">Spostamento in corso</h3>
+                <div class="dci-at-move-progress-head"><span id="dci-at-move-spinner" class="dci-at-move-spinner" aria-hidden="true"></span><strong id="dci-at-move-percent">0%</strong><span id="dci-at-move-progress-label" role="status">Avvio operazione…</span></div>
+                <progress id="dci-at-move-bar" max="100" value="0" aria-label="Avanzamento spostamento"></progress>
+                <div id="dci-at-move-progress-counts" class="dci-at-move-review-summary"></div>
+                <div class="dci-at-move-table-scroll"><table><thead><tr><th>Elemento</th><th>Origine → Destinazione</th><th>Esito</th></tr></thead><tbody id="dci-at-move-result-rows"></tbody></table></div>
+            </section>
         </div>
-        <label class="dci-at-bulk-move__confirmation">
-            <input type="checkbox" name="dci_at_move_confirm" value="1" disabled>
-            <span><strong>Confermo lo spostamento</strong>La nuova sezione sostituirà tutte le sezioni attualmente associate agli elementi selezionati.</span>
-        </label>
-        </div>
-        <p id="dci-at-move-help" class="dci-at-bulk-move__help">Scegli la destinazione, conferma lo spostamento e premi <strong>Applica</strong>. I contenuti e gli allegati vengono conservati.</p>
-    </section>
-    <noscript><p>Per usare “Sposta in un’altra sezione” è necessario abilitare JavaScript nel browser.</p></noscript>
+        <footer class="dci-at-move-footer">
+            <button type="button" class="dci-at-move-button" id="dci-at-move-back" hidden>Indietro</button>
+            <span class="dci-at-move-spacer"></span>
+            <button type="button" class="dci-at-move-button" data-close id="dci-at-move-cancel">Annulla</button>
+            <button type="button" class="dci-at-move-button primary" id="dci-at-move-next" disabled>Verifica spostamento</button>
+            <button type="button" class="dci-at-move-button primary" id="dci-at-move-apply" hidden disabled><span data-icon="check"></span> Conferma e sposta</button>
+            <button type="button" class="dci-at-move-button primary" id="dci-at-move-finish" hidden>Aggiorna elenco</button>
+        </footer>
+    </dialog>
+    <select id="dci-at-move-source" hidden disabled aria-hidden="true" tabindex="-1">
+        <?php foreach ($entries as $entry) :
+            $id = $entry['id'];
+            $term = $term_map[$id];
+            $hidden = !in_array((string) get_term_meta($id, 'visualizza_elemento', true), array('', '1'), true);
+            $external = '' !== trim((string) get_term_meta($id, 'term_url', true));
+            $political = $automatic && (in_array($term->slug, $political_slugs, true) || in_array(sanitize_title($term->name), $political_slugs, true));
+            $custom = (isset($custom_types[$term->name]) || $political) && dci_at_is_mapped_section($term);
+            $available = isset($options[$id]) && '1' !== (string) get_term_meta($id, 'obbligo_non_applicabile', true);
+            ?>
+            <option value="<?php echo esc_attr($id); ?>" data-level="<?php echo esc_attr($entry['level']); ?>" data-path="<?php echo esc_attr($entry['path']); ?>" data-hidden="<?php echo $hidden ? '1' : '0'; ?>" data-custom="<?php echo $custom ? '1' : '0'; ?>" data-external="<?php echo $external ? '1' : '0'; ?>" <?php disabled(!$available); ?>><?php echo esc_html($entry['name']); ?></option>
+        <?php endforeach; ?>
+    </select>
+    <noscript><p>Per usare “Sposta in un’altra sezione” è necessario abilitare JavaScript.</p></noscript>
     <?php
 }
 
@@ -66,8 +115,16 @@ function dci_at_bulk_move_assets() {
     if (!$screen || 'edit-elemento_trasparenza' !== $screen->id || !dci_at_bulk_move_allowed()) {
         return;
     }
-    $path = get_template_directory() . '/inc/admin-js/trasparenza-bulk-move.js';
-    wp_enqueue_script('dci-at-bulk-move', get_template_directory_uri() . '/inc/admin-js/trasparenza-bulk-move.js', array(), filemtime($path), true);
+    $base = get_template_directory();
+    $uri = get_template_directory_uri();
+    $js = '/inc/admin-js/trasparenza-bulk-move.js';
+    $css = '/inc/admin-css/trasparenza-bulk-move.css';
+    wp_enqueue_script('dci-at-bulk-move', $uri . $js, array(), filemtime($base . $js), true);
+    wp_enqueue_style('dci-at-bulk-move', $uri . $css, array(), filemtime($base . $css));
+    wp_localize_script('dci-at-bulk-move', 'dciAtMove', array(
+        'url' => admin_url('admin-ajax.php'),
+        'nonce' => wp_create_nonce('dci_at_move_guided'),
+    ));
 }
 
 /** Legge gli ID effettivi dal database, senza usare cache delle relazioni. */
@@ -86,10 +143,13 @@ function dci_at_bulk_move_term_ids($post_id) {
  * prima di rimuovere le vecchie associazioni: un inserimento fallito non le perde.
  * Il metadato conserva la situazione precedente all'ultimo tentativo, per recupero.
  */
-function dci_at_bulk_move_one($post_id, $target_id) {
+function dci_at_bulk_move_one($post_id, $target_id, $expected_before = null) {
     $before = dci_at_bulk_move_term_ids($post_id);
     if (is_wp_error($before)) {
         return 'failed';
+    }
+    if (null !== $expected_before && $before !== $expected_before) {
+        return 'changed';
     }
     if (array($target_id) === $before) {
         return 'unchanged';
@@ -139,6 +199,7 @@ function dci_at_bulk_move_one($post_id, $target_id) {
     return 'moved';
 }
 
+/** L'azione massiva non può più scrivere senza l'anteprima confermata. */
 add_filter('handle_bulk_actions-edit-elemento_trasparenza', 'dci_at_bulk_move_handle', 10, 3);
 function dci_at_bulk_move_handle($redirect, $action, $post_ids) {
     if ('dci_at_move_section' !== $action) {
@@ -148,27 +209,111 @@ function dci_at_bulk_move_handle($redirect, $action, $post_ids) {
         wp_die('Non hai i permessi per spostare gli elementi.', '', array('response' => 403));
     }
     check_admin_referer('bulk-posts');
-    $redirect = remove_query_arg(array('dci_at_move_target', 'dci_at_move_confirm', 'dci_at_move_status', 'dci_at_moved', 'dci_at_unchanged', 'dci_at_skipped', 'dci_at_missing_year', 'dci_at_failed'), $redirect);
-    $post_ids = array_values(array_unique(array_filter(array_map('absint', (array) $post_ids))));
-    if (!$post_ids || count($post_ids) > 50) {
-        return add_query_arg('dci_at_move_status', 'limit', $redirect);
-    }
-    if (!isset($_REQUEST['dci_at_move_confirm']) || '1' !== $_REQUEST['dci_at_move_confirm']) {
-        return add_query_arg('dci_at_move_status', 'confirm', $redirect);
-    }
-    $raw_target = $_REQUEST['dci_at_move_target'] ?? '';
-    $target_id = is_scalar($raw_target) ? absint($raw_target) : 0;
-    $options = dci_get_visible_amministrazione_terms();
-    $target = $target_id ? get_term($target_id, 'tipi_cat_amm_trasp') : null;
-    if (!$target instanceof WP_Term || !isset($options[$target_id])
-        || '1' === (string) get_term_meta($target_id, 'obbligo_non_applicabile', true)) {
-        return add_query_arg('dci_at_move_status', 'target', $redirect);
-    }
+    return add_query_arg('dci_at_move_status', 'confirm', $redirect);
+}
 
-    // Lock atomico, non autoload, per evitare due spostamenti massivi concorrenti.
-    // Non scade automaticamente: un processo interrotto richiede verifica prima
-    // di rimuovere il lock, per non sovrapporsi a un processo ancora in esecuzione.
-    // add_option() usa un UPSERT e non è un mutex affidabile in caso di concorrenza.
+function dci_at_bulk_move_ajax_auth() {
+    if (!dci_at_bulk_move_allowed() || !check_ajax_referer('dci_at_move_guided', 'nonce', false)) {
+        wp_send_json_error(array('message' => 'Autorizzazione non valida. Ricarica la pagina.'), 403);
+    }
+}
+
+function dci_at_bulk_move_target($id) {
+    $options = dci_get_visible_amministrazione_terms();
+    $term = $id ? get_term($id, 'tipi_cat_amm_trasp') : null;
+    return $term instanceof WP_Term && isset($options[$id])
+        && '1' !== (string) get_term_meta($id, 'obbligo_non_applicabile', true) ? $term : null;
+}
+
+function dci_at_bulk_move_can_edit($id) {
+    $post = get_post($id);
+    return $post && 'elemento_trasparenza' === $post->post_type
+        && !in_array($post->post_status, array('trash', 'auto-draft'), true)
+        && current_user_can('edit_post', $id) && !wp_check_post_lock($id);
+}
+
+function dci_at_bulk_move_term_path($id) {
+    $term = get_term($id, 'tipi_cat_amm_trasp');
+    if (!$term instanceof WP_Term) {
+        return 'Sezione ID ' . $id;
+    }
+    $names = array($term->name);
+    foreach (get_ancestors($id, 'tipi_cat_amm_trasp', 'taxonomy') as $parent_id) {
+        $parent = get_term($parent_id, 'tipi_cat_amm_trasp');
+        if ($parent instanceof WP_Term) {
+            array_unshift($names, $parent->name);
+        }
+    }
+    return implode(' › ', $names);
+}
+
+function dci_at_bulk_move_key($kind, $token) {
+    return 'dci_at_move_' . $kind . '_' . get_current_user_id() . '_' . $token;
+}
+
+function dci_at_bulk_move_request_token() {
+    $token = isset($_POST['token']) && is_string($_POST['token']) ? wp_unslash($_POST['token']) : '';
+    if (!preg_match('/^[a-f0-9-]{36}$/D', $token)) {
+        wp_send_json_error(array('message' => 'Operazione non valida.'), 400);
+    }
+    return $token;
+}
+
+add_action('wp_ajax_dci_at_move_preview', 'dci_at_bulk_move_preview');
+function dci_at_bulk_move_preview() {
+    dci_at_bulk_move_ajax_auth();
+    $raw = isset($_POST['ids']) && is_string($_POST['ids']) ? wp_unslash($_POST['ids']) : '';
+    if (!preg_match('/^[1-9][0-9]*(,[1-9][0-9]*){0,49}$/D', $raw)) {
+        wp_send_json_error(array('message' => 'Seleziona da 1 a 50 elementi.'), 400);
+    }
+    $ids = array_values(array_unique(array_map('absint', explode(',', $raw))));
+    $target_id = isset($_POST['target']) && is_scalar($_POST['target']) ? absint($_POST['target']) : 0;
+    $target = dci_at_bulk_move_target($target_id);
+    if (!$target) {
+        wp_send_json_error(array('message' => 'La destinazione non è disponibile.'), 400);
+    }
+    _prime_post_caches($ids, false, true);
+    $rows = array();
+    $requires_year = dci_at_section_flag($target, DCI_AT_SECTION_REFERENCE_YEAR);
+    foreach ($ids as $id) {
+        $row = array('id' => $id, 'title' => 'Elemento ID ' . $id, 'before' => array(), 'origins' => array(), 'status' => 'skipped');
+        if (dci_at_bulk_move_can_edit($id)) {
+            $row['title'] = get_post_field('post_title', $id);
+            $before = dci_at_bulk_move_term_ids($id);
+            if (is_wp_error($before)) {
+                wp_send_json_error(array('message' => 'Impossibile verificare le sezioni originali. Nessun dato modificato.'), 500);
+            }
+            $row['before'] = $before;
+            $row['origins'] = array_map('dci_at_bulk_move_term_path', $before);
+            $row['status'] = array($target_id) === $before ? 'unchanged' : (
+                $requires_year && !dci_at_parse_year(get_post_meta($id, DCI_AT_POST_REFERENCE_YEAR, true)) ? 'missing_year' : 'ready'
+            );
+        }
+        $rows[] = $row;
+    }
+    $token = wp_generate_uuid4();
+    $plan = array('target' => $target_id, 'destination' => dci_at_bulk_move_term_path($target_id), 'rows' => $rows);
+    if (!set_transient(dci_at_bulk_move_key('plan', $token), $plan, 10 * MINUTE_IN_SECONDS)) {
+        wp_send_json_error(array('message' => 'Impossibile salvare il riepilogo. Riprova.'), 500);
+    }
+    wp_send_json_success(array('token' => $token, 'destination' => $plan['destination'], 'rows' => $rows));
+}
+
+add_action('wp_ajax_dci_at_move_progress', 'dci_at_bulk_move_progress');
+function dci_at_bulk_move_progress() {
+    dci_at_bulk_move_ajax_auth();
+    $token = dci_at_bulk_move_request_token();
+    $progress = get_transient(dci_at_bulk_move_key('progress', $token));
+    wp_send_json_success(is_array($progress) ? $progress : array('state' => 'waiting'));
+}
+
+add_action('wp_ajax_dci_at_move_execute', 'dci_at_bulk_move_execute');
+function dci_at_bulk_move_execute() {
+    dci_at_bulk_move_ajax_auth();
+    $token = dci_at_bulk_move_request_token();
+    if (!isset($_POST['confirm']) || '1' !== $_POST['confirm']) {
+        wp_send_json_error(array('message' => 'Conferma esplicitamente lo spostamento.'), 400);
+    }
     global $wpdb;
     $lock_token = wp_generate_uuid4();
     $locked = $wpdb->query($wpdb->prepare(
@@ -176,35 +321,65 @@ function dci_at_bulk_move_handle($redirect, $action, $post_ids) {
         'dci_at_bulk_move_lock', $lock_token, 'no'
     ));
     if (1 !== $locked) {
-        return add_query_arg('dci_at_move_status', 'busy', $redirect);
+        wp_send_json_error(array('message' => 'Uno spostamento è già in corso o richiede verifica tecnica.'), 409);
     }
-    $counts = array('moved' => 0, 'unchanged' => 0, 'skipped' => 0, 'missing_year' => 0);
-    $failed = array();
-    $started = microtime(true);
+    $plan_key = dci_at_bulk_move_key('plan', $token);
+    $progress_key = dci_at_bulk_move_key('progress', $token);
     $was_deferred = wp_defer_term_counting();
+    $error = '';
+    $progress = null;
     try {
-        wp_defer_term_counting(true);
-        foreach ($post_ids as $post_id) {
-            if (microtime(true) - $started > 15) {
-                $counts['skipped']++;
-                continue;
+        // Il piano viene letto e consumato sotto lo stesso lock del motore.
+        $plan = get_transient($plan_key);
+        if (!is_array($plan) || empty($plan['rows']) || count($plan['rows']) > 50) {
+            $error = 'Riepilogo scaduto o già utilizzato. Generane uno nuovo.';
+        } elseif (!dci_at_bulk_move_target((int) $plan['target'])
+            || dci_at_bulk_move_term_path((int) $plan['target']) !== $plan['destination']) {
+            $error = 'La destinazione non è più disponibile o è stata rinominata. Genera un nuovo riepilogo.';
+        } elseif (!delete_transient($plan_key)) {
+            $error = 'Impossibile confermare il riepilogo. Nessuna modifica avviata.';
+        } else {
+            $target_id = (int) $plan['target'];
+            $progress = array('state' => 'running', 'total' => count($plan['rows']), 'processed' => 0,
+                'counts' => array('moved' => 0, 'unchanged' => 0, 'skipped' => 0, 'missing_year' => 0, 'changed' => 0, 'failed' => 0),
+                'results' => array());
+            $publish = static function () use (&$progress, $progress_key) {
+                set_transient($progress_key, $progress, 15 * MINUTE_IN_SECONDS);
+            };
+            $publish();
+            $started = microtime(true);
+            $last_publish = $started;
+            $stop = false;
+            wp_defer_term_counting(true);
+            foreach ($plan['rows'] as $row) {
+                $id = (int) $row['id'];
+                $result = 'skipped';
+                if (!$stop && microtime(true) - $started <= 15 && dci_at_bulk_move_can_edit($id)) {
+                    // Non ampliare mai l'insieme degli elementi confermati come idonei.
+                    if ('ready' === $row['status']) {
+                        $result = dci_at_bulk_move_one($id, $target_id, $row['before']);
+                    } else {
+                        $result = $row['status'];
+                    }
+                    if ('failed' === $result) {
+                        $stop = true;
+                    }
+                }
+                $progress['counts'][$result]++;
+                $progress['processed']++;
+                $progress['results'][] = array('id' => $id, 'status' => $result);
+                // Limita le scritture di avanzamento a circa 2 aggiornamenti/s.
+                if (microtime(true) - $last_publish >= 0.5) {
+                    $publish();
+                    $last_publish = microtime(true);
+                }
             }
-            $post = get_post($post_id);
-            if (!$post || 'elemento_trasparenza' !== $post->post_type
-                || in_array($post->post_status, array('trash', 'auto-draft'), true)
-                || !current_user_can('edit_post', $post_id) || wp_check_post_lock($post_id)) {
-                $counts['skipped']++;
-                continue;
-            }
-            $result = dci_at_bulk_move_one($post_id, $target_id);
-            if ('failed' === $result) {
-                $failed[] = $post_id;
-                // Un errore può indicare problemi al database: interrompi le scritture.
-                break;
-            }
-            $counts[$result]++;
         }
-        $counts['skipped'] = count($post_ids) - $counts['moved'] - $counts['unchanged'] - $counts['missing_year'] - count($failed);
+    } catch (Throwable $exception) {
+        $error = 'Operazione interrotta. Verifica le associazioni prima di riprovare.';
+        if (is_array($progress)) {
+            $progress['state'] = 'interrupted';
+        }
     } finally {
         try {
             wp_defer_term_counting($was_deferred);
@@ -215,14 +390,15 @@ function dci_at_bulk_move_handle($redirect, $action, $post_ids) {
             ));
         }
     }
-    return add_query_arg(array(
-        'dci_at_move_status' => 'done',
-        'dci_at_moved' => $counts['moved'],
-        'dci_at_unchanged' => $counts['unchanged'],
-        'dci_at_skipped' => $counts['skipped'],
-        'dci_at_missing_year' => $counts['missing_year'],
-        'dci_at_failed' => implode(',', $failed),
-    ), $redirect);
+    if (is_array($progress)) {
+        $progress['state'] = $error ? 'interrupted' : 'done';
+        if ($error) {
+            $progress['message'] = $error;
+        }
+        set_transient($progress_key, $progress, 15 * MINUTE_IN_SECONDS);
+        wp_send_json_success($progress);
+    }
+    wp_send_json_error(array('message' => $error ?: 'Operazione non avviata.'), 409);
 }
 
 add_action('admin_notices', 'dci_at_bulk_move_notice');
@@ -234,7 +410,7 @@ function dci_at_bulk_move_notice() {
     }
     $messages = array(
         'limit' => 'Seleziona da 1 a 50 elementi per operazione. Nessun elemento è stato spostato.',
-        'confirm' => 'Conferma la sostituzione delle sezioni prima di applicare lo spostamento. Nessun elemento è stato spostato.',
+        'confirm' => 'Apri la procedura guidata e conferma il riepilogo prima di applicare lo spostamento. Nessun elemento è stato spostato.',
         'target' => 'Seleziona una sezione interna disponibile per gli Elementi Trasparenza e con obbligo applicabile. Nessun elemento è stato spostato.',
         'busy' => 'Uno spostamento è già in corso oppure è stato interrotto. Nessuna nuova operazione avviata. Se il blocco persiste, richiedi una verifica tecnica.',
     );

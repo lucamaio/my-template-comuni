@@ -372,6 +372,54 @@ function dci_at_admin_list_term_id() {
     return $term instanceof WP_Term ? (int) $term->term_id : 0;
 }
 
+/**
+ * Raggruppa i termini per profondità e ordina ciascun livello per nome.
+ * Il percorso dei genitori distingue le categorie omonime.
+ */
+function dci_at_group_admin_category_terms($terms) {
+    $groups = [];
+    $by_id = [];
+    foreach ($terms as $term) {
+        $by_id[(int) $term->term_id] = $term;
+    }
+
+    foreach ($terms as $term) {
+        $parents = [];
+        $ancestors = get_ancestors($term->term_id, 'tipi_cat_amm_trasp', 'taxonomy');
+        foreach (array_reverse($ancestors) as $parent_id) {
+            if ((int) $parent_id === (int) $term->term_id) {
+                continue;
+            }
+            $parent = $by_id[(int) $parent_id] ?? get_term($parent_id, 'tipi_cat_amm_trasp');
+            if ($parent instanceof WP_Term) {
+                $parents[] = $parent->name;
+            }
+        }
+
+        $level = count($parents) + 1;
+        $groups[$level][] = [
+            'id'      => (int) $term->term_id,
+            'name'    => $term->name,
+            'parents' => implode(' › ', $parents),
+        ];
+    }
+
+    ksort($groups, SORT_NUMERIC);
+    foreach ($groups as &$entries) {
+        usort($entries, static function ($a, $b) {
+            $by_name = strnatcasecmp(remove_accents($a['name']), remove_accents($b['name']));
+            if ($by_name !== 0) {
+                return $by_name;
+            }
+            $by_parent = strnatcasecmp(remove_accents($a['parents']), remove_accents($b['parents']));
+            return $by_parent !== 0 ? $by_parent : ($a['id'] <=> $b['id']);
+        });
+    }
+    unset($entries);
+
+    return $groups;
+}
+
 add_action('restrict_manage_posts', 'dci_at_render_admin_category_filter', 10, 2);
 function dci_at_render_admin_category_filter($post_type, $which) {
     if ($post_type !== 'elemento_trasparenza' || $which !== 'top') {
@@ -384,20 +432,22 @@ function dci_at_render_admin_category_filter($post_type, $which) {
     }
 
     $selected = dci_at_admin_list_term_id();
+    $groups = dci_at_group_admin_category_terms($terms);
     ?>
     <label for="dci-at-list-term" class="screen-reader-text"><?php esc_html_e('Filtra per categoria Trasparenza', 'design_comuni_italia'); ?></label>
     <select id="dci-at-list-term" name="dci_at_term">
-        <option value="0"><?php esc_html_e('Tutte le categorie Trasparenza', 'design_comuni_italia'); ?></option>
-        <?php foreach ($terms as $term) {
-            $labels = [$term->name];
-            foreach (get_ancestors($term->term_id, 'tipi_cat_amm_trasp', 'taxonomy') as $parent_id) {
-                $parent = get_term($parent_id, 'tipi_cat_amm_trasp');
-                if ($parent instanceof WP_Term) {
-                    array_unshift($labels, $parent->name);
-                }
-            }
-            ?>
-            <option value="<?php echo esc_attr($term->term_id); ?>" <?php selected($selected, $term->term_id); ?>><?php echo esc_html(implode(' › ', $labels)); ?></option>
+        <option value="0" <?php selected($selected, 0); ?>><?php esc_html_e('Tutte le categorie Trasparenza', 'design_comuni_italia'); ?></option>
+        <?php foreach ($groups as $level => $entries) { ?>
+            <optgroup class="dci-at-filter-level dci-at-filter-level--<?php echo esc_attr(min($level, 5)); ?>" label="<?php echo esc_attr(sprintf(__('%d° livello', 'design_comuni_italia'), $level)); ?>">
+                <?php foreach ($entries as $entry) {
+                    $label = $entry['name'];
+                    if ($entry['parents'] !== '') {
+                        $label .= ' — ' . $entry['parents'];
+                    }
+                    ?>
+                    <option value="<?php echo esc_attr($entry['id']); ?>" <?php selected($selected, $entry['id']); ?>><?php echo esc_html($label); ?></option>
+                <?php } ?>
+            </optgroup>
         <?php } ?>
     </select>
     <?php

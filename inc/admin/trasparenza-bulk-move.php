@@ -13,14 +13,6 @@ function dci_at_bulk_move_allowed() {
         && current_user_can($taxonomy->cap->assign_terms);
 }
 
-add_filter('bulk_actions-edit-elemento_trasparenza', 'dci_at_bulk_move_action');
-function dci_at_bulk_move_action($actions) {
-    if (dci_at_bulk_move_allowed()) {
-        $actions['dci_at_move_section'] = 'Sposta in un’altra sezione';
-    }
-    return $actions;
-}
-
 add_action('manage_posts_extra_tablenav', 'dci_at_bulk_move_controls');
 function dci_at_bulk_move_controls($which) {
     $screen = get_current_screen();
@@ -41,6 +33,11 @@ function dci_at_bulk_move_controls($which) {
     $automatic = dci_trasparenza_internal_custom_sections_enabled();
     $political_slugs = array('il-sindaco', 'sindaco', 'giunta-comunale', 'consiglio-comunale');
     ?>
+    <button type="button" class="button dci-at-move-trigger" id="dci-at-move-trigger" aria-haspopup="dialog" aria-controls="dci-at-bulk-move" hidden disabled>
+        <span class="dci-at-move-trigger-icon" aria-hidden="true"></span>
+        <span><?php esc_html_e('Sposta in un’altra sezione', 'design_comuni_italia'); ?></span>
+        <span id="dci-at-move-trigger-count" class="dci-at-move-trigger-count" aria-hidden="true">0</span>
+    </button>
     <dialog id="dci-at-bulk-move" class="dci-at-move-dialog" aria-labelledby="dci-at-bulk-move-title">
         <header class="dci-at-move-header">
             <div class="dci-at-move-heading-icon" data-icon="move"></div>

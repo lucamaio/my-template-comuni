@@ -12,6 +12,60 @@
     const status = byId('dci-at-modal-status');
     const order = byId('dci-at-modal-order');
     const guide = byId('dci-at-modal-guide');
+    const docPanel = byId('dci-at-document-filters');
+    const docFields = Array.from(dialog.querySelectorAll('[data-document-key]'));
+    const committedFields = new Map(Array.from(form.querySelectorAll('[data-dci-document-filter]')).map(el => [el.name, el]));
+    const period = byId('dci-at-document-period');
+    const from = byId('dci-at-document-from');
+    const to = byId('dci-at-document-to');
+    const documentError = byId('dci-at-document-error');
+    let resetNative = false;
+    function documentCount() {
+        return Number(!!(from.value || to.value)) + docFields.filter(el => el !== from && el !== to && el.value !== '').length;
+    }
+    function validateDocuments() {
+        let message = '';
+        if (from.value && to.value && from.value > to.value) {
+            message = 'La data iniziale non può essere successiva alla data finale.';
+        } else if (docFields.some(el => !el.validity.valid)) {
+            message = 'Verifica che gli anni siano espressi con quattro cifre e che le date siano valide.';
+        }
+        documentError.textContent = message;
+        documentError.hidden = !message;
+        byId('dci-at-modal-apply').disabled = !!message;
+        byId('dci-at-document-count').textContent = documentCount() + ' attivi';
+        return !message;
+    }
+    function restoreDocuments() {
+        docFields.forEach(el => { el.value = committedFields.get(el.dataset.documentKey)?.value || ''; });
+        period.value = 'custom';
+        resetNative = false;
+        docPanel.open = documentCount() > 0;
+        validateDocuments();
+    }
+    function formatDate(date) {
+        return date.toISOString().slice(0,10);
+    }
+    period.addEventListener('change', () => {
+        if (period.value === 'custom') return;
+        // I periodi rapidi usano la data locale del sito WordPress.
+        const today = new Date(docPanel.dataset.today + 'T00:00:00Z');
+        const start = new Date(today.getTime());
+        if (period.value === '7' || period.value === '30') {
+            start.setUTCDate(start.getUTCDate() - (Number(period.value) - 1));
+        } else if (period.value === 'month') {
+            start.setUTCDate(1);
+        } else if (period.value === 'year') {
+            start.setUTCMonth(0,1);
+        }
+        from.value = formatDate(start);
+        to.value = formatDate(today);
+        validateDocuments();
+    });
+    docFields.forEach(el => el.addEventListener('input', () => {
+        if (el === from || el === to) period.value = 'custom';
+        validateDocuments();
+    }));
     // SVG della stessa libreria Bootstrap Italia utilizzata dal tema.
     const paths = {"filter":["M14 22h-1v-8.6L20 3H4l7 10.4V22h-1v-8.4L2 2h20l-8 11.6V22z"],"root":["M21 2H3v4h1v16h16V6h1V2zm-2 19H5V6h14v15zm1-16H4V3h16v2z","M8 8h8v1H8z"],"branch":["M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm1 12c.1.5-.3.9-.8 1H4c-.5.1-.9-.3-1-.8V6c-.1-.5.3-.9.8-1h5.8l1.7 1.7.3.3H20c.5-.1.9.3 1 .8V18zM4 8h16v1H4V8z"],"leaf":["M14.7 2H6.5C5.7 2 5 2.7 5 3.5v17c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V6.3L14.7 2zm.3 1.7L17.3 6h-1.8c-.3 0-.5-.2-.5-.5V3.7zM17.5 21h-11c-.3 0-.5-.2-.5-.5v-17c0-.3.2-.5.5-.5H14v2.5c0 .8.7 1.5 1.5 1.5H18v13.5c0 .3-.2.5-.5.5zM8 9h8v1H8V9zm0 2h8v1H8v-1zm0 2h4v1H8v-1z"],"hidden":["M15 12c0-.7-.3-1.4-.7-1.9l.4-1.1c.8.8 1.3 1.9 1.3 3 0 2.2-1.7 3.9-3.9 4l.4-1.1c1.4-.2 2.5-1.4 2.5-2.9zM3.1 12C4.8 8.6 8.2 6.5 12 6.5h.4l.4-.9H12c-4.1 0-7.9 2.3-9.8 6L2 12l.2.5c1.3 2.5 3.5 4.4 6.1 5.3l.3-.9C6.2 16 4.2 14.3 3.1 12zm18.7-.5c-1.3-2.5-3.5-4.4-6.1-5.3l-.3.9c2.4.9 4.4 2.6 5.5 4.9a9.88 9.88 0 01-8.9 5.5h-.4l-.4.9h.8c4.1 0 7.9-2.3 9.8-6l.2-.4-.2-.5zM11.5 9.1l.4-1.1C9.7 8.1 8 9.8 8 12c0 1.1.5 2.2 1.3 3l.4-1.1c-.4-.5-.7-1.2-.7-1.9 0-1.5 1.1-2.7 2.5-2.9zm3.1-5.7L8.5 20.3l.9.3 6.1-16.9-.9-.3z"],"custom":["M12 7.5c-2.5 0-4.5 2-4.5 4.5s2 4.5 4.5 4.5 4.5-2 4.5-4.5-2-4.5-4.5-4.5zm0 8c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm9.8-1.6c.1-.6.2-1.3.2-1.9 0-.6-.1-1.3-.2-1.9l-2.1-.3c-.2-.6-.4-1.2-.7-1.7l1.3-1.7c-.7-1.1-1.6-2-2.7-2.7L15.9 5l-1.7-.7-.3-2.1L12 2l-1.9.2-.3 2.1-1.7.7-1.7-1.3c-1.1.7-2 1.6-2.7 2.7L5 8.1c-.3.5-.5 1.1-.7 1.7l-2.1.3c-.1.6-.2 1.3-.2 1.9 0 .6.1 1.3.2 1.9l2.1.3c.2.6.4 1.2.7 1.7l-1.3 1.7c.7 1.1 1.6 2 2.7 2.7L8.1 19l1.7.7.3 2.1 1.9.2 1.9-.2.3-2.1 1.7-.7 1.7 1.3c1.1-.7 2-1.6 2.7-2.7L19 15.9c.3-.5.5-1.1.7-1.7l2.1-.3zm-2.9-.7l-.2.7c-.1.5-.3 1-.6 1.5l-.3.6.4.5.8 1.1c-.4.5-.9 1-1.4 1.4l-1.1-.8-.5-.4-.6.3c-.5.3-1 .5-1.5.6l-.7.2v.7l-.2 1.3h-2l-.2-1.3v-.7l-.7-.2c-.5-.1-1-.3-1.5-.6l-.6-.3-.5.4-1.1.8c-.5-.4-1-.9-1.4-1.4l.8-1.1.4-.5-.3-.6c-.3-.5-.5-1-.6-1.5l-.2-.7h-.7L3.1 13c-.1-.3-.1-.7-.1-1 0-.3 0-.7.1-1l1.3-.2h.7l.2-.7c.1-.5.3-1 .6-1.5l.3-.6-.4-.5L5 6.4 6.4 5l1.1.8.5.4.6-.3c.5-.3 1-.5 1.5-.6l.7-.2v-.7l.2-1.3h2l.2 1.3v.7l.7.2c.5.1 1 .3 1.5.6l.6.3.5-.4 1.1-.8c.5.4 1 .9 1.4 1.4l-.8 1.1-.4.5.3.6c.3.5.5 1 .6 1.5l.2.7h.7l1.3.2c.1.3.1.7.1 1 0 .3 0 .7-.1 1l-1.3.2h-.7z"],"external":["M21 3v6h-1V4.7l-7.6 7.7-.8-.8L19.3 4H15V3h6zm-4 16.5c0 .3-.2.5-.5.5h-12c-.3 0-.5-.2-.5-.5v-12c0-.3.2-.5.5-.5H12V6H4.5C3.7 6 3 6.7 3 7.5v12c0 .8.7 1.5 1.5 1.5h12c.8 0 1.5-.7 1.5-1.5V12h-1v7.5z"],"search":["M21.9 21.1L16 15.3c1.3-1.5 2-3.4 2-5.3 0-4.4-3.6-8-8-8s-8 3.6-8 8 3.6 8 8 8c1.9 0 3.8-.7 5.3-2l5.8 5.9.8-.8zM10 17c-3.9 0-7-3.1-7-7s3.1-7 7-7 7 3.1 7 7-3.1 7-7 7z"],"check":["M9.6 16.9L4 11.4l.8-.7 4.8 4.8 8.5-8.4.7.7-9.2 9.1z"],"info":["M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 19c-5 0-9-4-9-9s4-9 9-9 9 4 9 9-4 9-9 9zm-.7-15h1.5v2h-1.5V6zm0 3h1.5v9h-1.5V9z"],"close":["M12.7 12l3.7 3.6-.8.8-3.6-3.7-3.6 3.7-.8-.8 3.7-3.6-3.7-3.6.8-.8 3.6 3.7 3.6-3.7.8.8-3.7 3.6z"],"reset":["M21 12c0 5-4 9-9 9s-9-4-9-9 4-9 9-9c2.4 0 4.7.9 6.4 2.6.4.4.8.9 1.1 1.4h-4v1H21V2.5h-1V6c-.3-.4-.6-.7-.9-1.1C15.2 1 8.8 1 4.9 4.9S1 15.2 4.9 19.1s10.2 3.9 14.1 0c1.9-1.9 2.9-4.4 2.9-7.1H21z"],"chevron":["M9.8 17.2l-.8-.7 4.9-4.9L9 6.7l.8-.7 5.6 5.6z"]};
     
@@ -190,13 +244,17 @@
     });
     byId('dci-at-modal-reset').addEventListener('click', () => {
         selected.clear(); search.value = ''; order.value = 'tree'; resetExpanded(); setStatus('all');
+        docFields.forEach(el => { el.value = ''; });
+        period.value = 'custom'; resetNative = true; validateDocuments();
     });
     dialog.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => dialog.close()));
     dialog.addEventListener('close', () => {
         document.body.classList.remove('dci-at-modal-open'); trigger.focus();
     });
     trigger.querySelector('.dci-at-modal-trigger-icon').append(icon('filter'));
-    if (initial.size) byId('dci-at-modal-trigger-label').textContent = 'Filtra voci di Trasparenza (' + initial.size + ')';
+    restoreDocuments();
+    const activeCount = initial.size + documentCount();
+    if (activeCount) byId('dci-at-modal-trigger-label').textContent = 'Filtra voci di Trasparenza (' + activeCount + ')';
     // Campo compatto nel form GET, con fallback select multiplo senza JS.
     const field = document.createElement('input');
     field.type = 'hidden'; field.name = 'dci_at_terms'; field.value = Array.from(initial).join(',') || '0';
@@ -210,13 +268,30 @@
     trigger.setAttribute('aria-controls', dialog.id);
     trigger.addEventListener('click', () => {
         selected = new Set(initial); search.value = ''; order.value = 'tree'; resetExpanded(); setStatus('all');
+        restoreDocuments();
         dialog.showModal(); document.body.classList.add('dci-at-modal-open'); search.focus();
     });
     byId('dci-at-modal-apply').addEventListener('click', () => {
-        field.value = Array.from(selected).join(',') || '0';
-        const paged = form.querySelector('[name="paged"]'); if (paged) paged.value = '1';
+        if (!validateDocuments()) { docPanel.open = true; return; }
+        // Navigazione GET dedicata: non può attivare accidentalmente un'azione massiva.
+        const url = new URL(window.location.href);
+        const params = url.searchParams;
+        for (const key of Array.from(params.keys())) {
+            if (['action','action2','post','post[]','_wpnonce','_wp_http_referer','paged','dci_at_term','tipi_cat_amm_trasp','dci_at_terms[]','filter_action','doaction','doaction2','delete_all','delete_all2','ids','updated','deleted','trashed','untrashed','locked','skipped'].includes(key) || key.startsWith('dci_at_move_') || ['dci_at_moved','dci_at_unchanged','dci_at_skipped','dci_at_missing_year','dci_at_failed'].includes(key)) params.delete(key);
+        }
+        const formData = new FormData(form);
+        for (const key of ['s','m','post_status','post_type','orderby','order','mode']) {
+            if (formData.has(key)) {
+                const value = String(formData.get(key));
+                if (value) params.set(key,value); else params.delete(key);
+            }
+        }
+        params.set('post_type','elemento_trasparenza');
+        params.set('dci_at_terms',Array.from(selected).join(',') || '0');
+        for (const [key] of committedFields) params.delete(key);
+        docFields.forEach(el => { if (el.value) params.set(el.dataset.documentKey,el.value); });
+        if (resetNative) { params.delete('m'); params.delete('author'); params.delete('author_name'); }
         dialog.close();
-        const submit = form.querySelector('#post-query-submit');
-        if (submit) submit.click(); else if (form.requestSubmit) form.requestSubmit(); else HTMLFormElement.prototype.submit.call(form);
+        window.location.assign(url.toString());
     });
 })();

@@ -1,6 +1,7 @@
 /* Filtro avanzato: il select nativo rimane disponibile senza JavaScript. */
 (function () {
     'use strict';
+    function init() {
     // L'anteprima appartiene alla colonna Titolo, non ai link delle azioni.
     const previewData = document.getElementById('dci-at-list-descriptions');
     if (previewData) {
@@ -59,7 +60,7 @@
         docFields.forEach(el => { el.value = committedFields.get(el.dataset.documentKey)?.value || ''; });
         period.value = 'custom';
         resetNative = false;
-        docPanel.open = documentCount() > 0;
+        docPanel.open = true;
         validateDocuments();
     }
     function formatDate(date) {
@@ -313,4 +314,10 @@
         dialog.close();
         window.location.assign(url.toString());
     });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init, {once:true});
+    } else {
+        init();
+    }
 })();

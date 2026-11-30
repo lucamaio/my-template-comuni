@@ -93,7 +93,9 @@
         el('search').addEventListener('input',()=>{searchCollapsed.clear();renderTree();});
         async function api(action,data){
             const body=new URLSearchParams(Object.assign({action:'dci_at_move_'+action,nonce:dciAtMove.nonce},data));
-            const res=await fetch(dciAtMove.url,{method:'POST',credentials:'same-origin',body,cache:'no-store'});
+            const controller=action==='progress'&&typeof AbortController==='function'?new AbortController():null;
+            const timeout=controller?setTimeout(()=>controller.abort(),5000):null;
+            let res;try{res=await fetch(dciAtMove.url,{method:'POST',credentials:'same-origin',body,cache:'no-store',signal:controller?controller.signal:undefined});}finally{if(timeout)clearTimeout(timeout);}
             let json;try{json=await res.json();}catch(e){throw new Error('Risposta del server non verificabile.');}
             if(!json.success){const err=new Error(json.data&&json.data.message||'Operazione non disponibile.');err.server=true;throw err;}
             return json.data;
@@ -130,7 +132,7 @@
             text('progress-label',p.processed+' di '+p.total+' elementi elaborati');
             summary(el('progress-counts'),Object.entries(p.counts).map(([k,v])=>[labels[k]||k,v]));
             const frag=document.createDocumentFragment();
-            for(const r of p.results){const tr=document.createElement('tr');const original=plan.rows.find(x=>x.id===r.id);cell(tr,original?original.title+' (#'+r.id+')':'#'+r.id);cell(tr,labels[r.status]||r.status);frag.append(tr);}
+            for(const r of p.results){const tr=document.createElement('tr');const original=plan.rows.find(x=>x.id===r.id);cell(tr,original?original.title+' (#'+r.id+')':'#'+r.id);cell(tr,r.status==='moved'&&original?(original.origins.length?original.origins.join('\n'):'Nessuna sezione')+'\n→ '+plan.destination:'—');cell(tr,labels[r.status]||r.status);frag.append(tr);}
             el('result-rows').replaceChildren(frag);
         }
         function finish(p,message){

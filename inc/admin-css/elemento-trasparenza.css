@@ -1271,6 +1271,11 @@ body.post-type-elemento_trasparenza .dci-at-filter-dropdown {
     overflow-wrap: anywhere;
 }
 #select2-dci-at-list-term-results .select2-results__option:last-child { margin-bottom: 0; }
+/* Mantiene il raggio delle singole voci a 8px anche con gli stili globali admin. */
+body.post-type-elemento_trasparenza #select2-dci-at-list-term-results .select2-results__option,
+body.post-type-elemento_trasparenza #select2-dci-at-list-term-results .select2-results__option > .dci-at-filter-result {
+    border-radius: 8px !important;
+}
 
 #select2-dci-at-list-term-results .dci-at-filter-result,
 #dci-at-list-term + .select2-container .dci-at-filter-result {

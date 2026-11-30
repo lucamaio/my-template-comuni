@@ -1,0 +1,166 @@
+/* Finestra avanzata categorie Trasparenza — isolata dal resto di wp-admin. */
+body.post-type-elemento_trasparenza #dci-at-list-term[hidden],
+body.post-type-elemento_trasparenza #dci-at-modal-trigger[hidden],
+#dci-at-filter-dialog [hidden] { display: none !important; }
+body.post-type-elemento_trasparenza #dci-at-list-term:not([hidden]) { max-width: 31rem; height: auto; }
+body.post-type-elemento_trasparenza #dci-at-modal-trigger {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 36px; margin: 0 6px 0 0; padding: 0 12px;
+    border: 1px solid #b5c8e1; border-radius: 8px; background: #f0f6ff;
+    color: #1554a3; font-weight: 600; float: left;
+}
+.dci-at-modal-open { overflow: hidden !important; }
+#dci-at-filter-dialog {
+    --blue: #086bd8; --ink: #172e4d; --muted: #52657e; --border: #d7e2ef;
+    box-sizing: border-box; position: fixed; inset: 0; margin: auto;
+    width: min(1400px, calc(100vw - 56px)); max-width: none;
+    height: min(812px, calc(100vh - 56px)); max-height: none;
+    padding: 0; border: 1px solid #fff; border-radius: 16px;
+    color: var(--ink); background: #f5f8fc; box-shadow: 0 22px 72px #18304e40;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+}
+#dci-at-filter-dialog:not([open]) { display: none !important; }
+#dci-at-filter-dialog[open] { display: flex !important; flex-direction: column; }
+#dci-at-filter-dialog::backdrop { background: #233b5c55; backdrop-filter: blur(4px); }
+#dci-at-filter-dialog *, #dci-at-filter-dialog *::before, #dci-at-filter-dialog *::after { box-sizing: border-box; }
+#dci-at-filter-dialog :is(h2,h3,p) { margin: 0; }
+#dci-at-filter-dialog :is(button,input,select) { font-family: inherit; }
+#dci-at-filter-dialog button { cursor: pointer; }
+#dci-at-filter-dialog :is(button,input,select):focus-visible, #dci-at-modal-trigger:focus-visible {
+    outline: 2px solid #086bd8; outline-offset: 2px;
+}
+#dci-at-filter-dialog .dci-at-modal-icon, #dci-at-modal-trigger .dci-at-modal-icon {
+    position: static !important; display: block !important; float: none !important;
+    flex: 0 0 20px; width: 20px !important; height: 20px !important; min-width: 20px;
+    margin: 0 !important; padding: 0 !important; fill: currentColor;
+}
+#dci-at-filter-dialog [data-icon], #dci-at-modal-trigger .dci-at-modal-trigger-icon {
+    display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+}
+.dci-at-modal-header {
+    display: flex; align-items: center; gap: 16px; padding: 20px 24px;
+    border-bottom: 1px solid var(--border); background: #f7faff;
+}
+#dci-at-filter-dialog .dci-at-modal-heading-icon {
+    width: 48px; height: 48px; border-radius: 12px; color: #fff;
+    background: linear-gradient(160deg,#2099f3,#0759c4);
+}
+#dci-at-filter-dialog .dci-at-modal-heading-icon .dci-at-modal-icon { width: 26px !important; height: 26px !important; }
+.dci-at-modal-heading { flex: 1; min-width: 0; }
+#dci-at-filter-dialog .dci-at-modal-heading h2 { font-size: 23px; font-weight: 700; color: #122744; line-height: 1.25; }
+#dci-at-filter-dialog .dci-at-modal-heading p { color: var(--muted); margin-top: 3px; }
+#dci-at-filter-dialog .dci-at-modal-button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 40px; padding: 8px 14px; border-radius: 8px; border: 1px solid #b5c9e6;
+    color: #1554a3; font-size: 14px; line-height: 1.3; font-weight: 600; background: #edf4fe;
+    white-space: nowrap;
+}
+#dci-at-filter-dialog .dci-at-modal-button:hover { background: #dceaff; }
+#dci-at-filter-dialog .dci-at-modal-button.primary { background: #086bd8; border-color: #086bd8; color: white; }
+#dci-at-filter-dialog .dci-at-modal-button.primary:hover { background: #0756b6; }
+#dci-at-filter-dialog .dci-at-modal-close {
+    border: 0; background: transparent; color: #18395d; padding: 10px; border-radius: 8px;
+}
+#dci-at-filter-dialog .dci-at-modal-close:hover { background: #e2ebf8; }
+.dci-at-modal-guide { padding: 10px 24px; color: #234a74; background: #eaf3ff; border-bottom: 1px solid var(--border); }
+.dci-at-modal-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(240px, 26%) minmax(0,1fr); overflow: hidden; }
+.dci-at-modal-sidebar { padding: 18px 16px; border-right: 1px solid var(--border); overflow-y: auto; }
+.dci-at-modal-tabs { display: grid; gap: 6px; }
+#dci-at-filter-dialog .dci-at-modal-tabs button {
+    display: grid; grid-template-columns: 24px minmax(0,1fr) auto; align-items: center; gap: 10px;
+    width: 100%; text-align: left; min-height: 44px; padding: 9px 10px;
+    border: 0; border-radius: 8px; background: transparent; color: #223b59; font-size: 14px;
+}
+#dci-at-filter-dialog .dci-at-modal-tabs button:hover { background: #eaf1fa; }
+#dci-at-filter-dialog .dci-at-modal-tabs button[aria-pressed="true"] { background: #dceafe; color: #10458e; font-weight: 700; }
+.dci-at-modal-tabs button strong { padding: 3px 8px; min-width: 34px; text-align: center; border-radius: 8px; background: #e3eaf4; }
+.dci-at-modal-tabs button[data-status="custom"] strong { background: #eee2fb; color: #7734af; }
+.dci-at-modal-tabs button[data-status="external"] strong { background: #d9f3e5; color: #146b44; }
+.dci-at-modal-tabs button[aria-pressed="true"] strong { background: #086bd8; color: #fff; }
+.dci-at-modal-tabs button[data-status="custom"] [data-icon] { color: #8644ca; }
+.dci-at-modal-tabs button[data-status="hidden"] [data-icon] { color: #687889; }
+.dci-at-modal-tabs button[data-status="external"] [data-icon] { color: #16704b; }
+.dci-at-modal-summary { margin-top: 20px; padding: 16px; border: 1px solid #d5e3f4; border-radius: 12px; background: #eff5fd; }
+#dci-at-filter-dialog .dci-at-modal-summary h3 { font-size: 16px; font-weight: 700; }
+.dci-at-modal-donut { display: grid; place-items: center; aspect-ratio: 1; width: min(156px,100%); margin: 16px auto; border-radius: 50%; background: #e1e7ef; }
+.dci-at-modal-donut > div { width: 79%; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; background: #eff5fd; }
+.dci-at-modal-donut strong { font-size: 29px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.dci-at-modal-donut span { font-size: 12px; }
+.dci-at-modal-stat { display: grid; grid-template-columns: 12px minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #dbe5f1; font-size: 13px; }
+.dci-at-modal-stat:last-child { border-bottom: 0; }
+.dci-at-modal-stat i { height: 12px; width: 12px; border-radius: 4px; background: #086bd8; }
+.dci-at-modal-stat i.stat-hidden { display: block; background: #a5b3c6; }
+.dci-at-modal-stat i.stat-custom { background: #8644ca; }
+.dci-at-modal-main { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; padding: 18px 16px; }
+.dci-at-modal-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dci-at-modal-search { flex: 1 1 240px; min-width: 0; position: relative; display: flex; align-items: center; }
+.dci-at-modal-search > [data-icon] { position: absolute; left: 10px; color: #285d98; pointer-events: none; }
+#dci-at-filter-dialog .dci-at-modal-controls :is(input,select) {
+    display: block; width: 100%; min-height: 40px; margin: 0; padding: 6px 10px;
+    border: 1px solid #adbed4; border-radius: 8px; background-color: #f4f8fd; color: #203d60; font-size: 13px;
+}
+#dci-at-filter-dialog .dci-at-modal-controls select { padding-right: 26px; }
+#dci-at-filter-dialog .dci-at-modal-search input { padding-left: 38px; }
+.dci-at-modal-results { flex: 1; min-height: 0; overflow: auto; padding: 3px 5px 3px 2px; scrollbar-gutter: stable; }
+.dci-at-modal-row {
+    --row-color: #233b58; --row-bg: transparent; --line: #cddbea;
+    display: grid; grid-template-columns: 24px minmax(0,1fr) auto; gap: 8px; align-items: center;
+    min-height: 38px; padding: 5px 8px; margin: 0 0 4px min(var(--indent,0px),30%);
+    border-radius: 8px; border: 1px solid transparent; background: var(--row-bg); color: var(--row-color);
+}
+.dci-at-modal-row.level-1 { --row-bg: #dceafe; --row-color: #174880; font-weight: 700; }
+.dci-at-modal-row.level-2 { --row-bg: #e4f3ef; --row-color: #17605f; font-weight: 600; }
+.dci-at-modal-row.level-3 { --row-bg: #f0f5fb; --row-color: #34445a; }
+.dci-at-modal-row.level-4 { --row-bg: #fff2dd; --row-color: #80501d; }
+.dci-at-modal-row.level-5 { --row-bg: #eef1f6; --row-color: #48566a; }
+.dci-at-modal-row.is-custom { --row-bg: #eee5fa; --row-color: #7437a0; }
+.dci-at-modal-row.is-hidden { --row-bg: #e9edf3; --row-color: #647488; }
+.dci-at-modal-row.is-context { opacity: .8; }
+.dci-at-modal-row:hover { border-color: #bdd2ec; }
+.dci-at-modal-row.is-selected { border-color: #83b9fc; box-shadow: inset 3px 0 #086bd8; }
+.dci-at-modal-toggle { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+button.dci-at-modal-toggle:hover { background: #bfd4ee66; }
+.dci-at-modal-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.dci-at-modal-category { display: grid; grid-template-columns: 18px 20px minmax(0,1fr); align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+#dci-at-filter-dialog .dci-at-modal-category input[type="checkbox"] { width: 16px; height: 16px; min-width: 16px; margin: 0; accent-color: #086bd8; border-radius: 4px; }
+.dci-at-modal-name { min-width: 0; overflow-wrap: anywhere; }
+.dci-at-modal-name small { display: block; color: #65768a; font-size: 11px; font-weight: 400; }
+.dci-at-modal-row-extras { display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
+.dci-at-modal-state { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; }
+.dci-at-modal-state.state-hidden { color: #647488; }
+.dci-at-modal-state.state-custom { color: #7437a0; }
+.dci-at-modal-state.state-external { color: #086bd8; }
+.dci-at-modal-branch-count { padding: 2px 8px; min-width: 28px; text-align: center; background: #fff9; border-radius: 8px; font-size: 12px; font-weight: 700; }
+#dci-at-filter-dialog .dci-at-modal-empty { padding: 24px; text-align: center; color: var(--muted); }
+.dci-at-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--border); background: #f7faff; }
+#dci-at-modal-selection-count { font-size: 15px; }
+#dci-at-modal-selection-count strong { font-size: 20px; color: #086bd8; }
+.dci-at-modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 900px) {
+    #dci-at-filter-dialog { width: calc(100vw - 24px); height: calc(100vh - 24px); }
+    .dci-at-modal-body { grid-template-columns: 205px minmax(0,1fr); }
+    .dci-at-modal-header, .dci-at-modal-footer { padding: 12px; gap: 10px; }
+    .dci-at-modal-sidebar, .dci-at-modal-main { padding: 12px; }
+    .dci-at-modal-summary { padding: 10px; }
+}
+@media (max-width: 640px) {
+    #dci-at-filter-dialog { width: calc(100vw - 12px); height: calc(100dvh - 12px); border-radius: 12px; }
+    #dci-at-filter-dialog .dci-at-modal-heading h2 { font-size: 17px; }
+    #dci-at-filter-dialog .dci-at-modal-heading p { display: none; }
+    #dci-at-filter-dialog .dci-at-modal-heading-icon { display: none; }
+    #dci-at-filter-dialog .dci-at-modal-button { min-height: 34px; font-size: 12px; padding: 6px 9px; }
+    .dci-at-modal-body { display: flex; flex-direction: column; }
+    .dci-at-modal-sidebar { flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px; overflow: visible; }
+    .dci-at-modal-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+    #dci-at-filter-dialog .dci-at-modal-tabs button { font-size: 12px; gap: 5px; min-height: 32px; padding: 4px; grid-template-columns: 20px minmax(0,1fr) auto; }
+    .dci-at-modal-summary { display: none; }
+    .dci-at-modal-main { flex: 1; padding: 8px; }
+    .dci-at-modal-controls { gap: 6px; }
+    .dci-at-modal-controls > label:not(.dci-at-modal-search) { flex: 1; min-width: 0; }
+    .dci-at-modal-search { flex-basis: 100%; }
+    .dci-at-modal-row { margin-inline-start: min(var(--indent,0px),18%); gap: 4px; padding: 4px; }
+    .dci-at-modal-category { gap: 5px; }
+    .dci-at-modal-footer { flex-wrap: wrap; justify-content: flex-end; }
+    #dci-at-modal-selection-count { margin-right: auto; font-size: 12px; }
+}

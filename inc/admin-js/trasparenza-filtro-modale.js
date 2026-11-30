@@ -1,6 +1,25 @@
 /* Filtro avanzato: il select nativo rimane disponibile senza JavaScript. */
 (function () {
     'use strict';
+    // L'anteprima appartiene alla colonna Titolo, non ai link delle azioni.
+    const previewData = document.getElementById('dci-at-list-descriptions');
+    if (previewData) {
+        try {
+            const descriptions = JSON.parse(previewData.textContent);
+            Object.entries(descriptions).forEach(([id, value]) => {
+                if (!/^[0-9]+$/.test(id) || typeof value !== 'string' || !value) return;
+                const row = document.getElementById('post-' + id);
+                const title = row && row.querySelector('td.column-title strong');
+                if (!title || row.querySelector('.dci-at-list-description')) return;
+                const preview = document.createElement('span');
+                preview.className = 'dci-at-list-description';
+                preview.textContent = value;
+                title.insertAdjacentElement('afterend', preview);
+            });
+        } catch (error) {
+            // Un'anteprima non valida non deve interrompere il filtro.
+        }
+    }
     const source = document.getElementById('dci-at-list-term');
     const dialog = document.getElementById('dci-at-filter-dialog');
     const trigger = document.getElementById('dci-at-modal-trigger');

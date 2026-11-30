@@ -373,6 +373,29 @@ function dci_at_admin_list_term_id() {
 }
 
 /**
+ * Parametro multiplo compatto, con compatibilità per gli URL precedenti.
+ * Un valore esplicito 0 equivale a tutte le categorie.
+ */
+function dci_at_admin_list_term_ids() {
+    if (!isset($_GET['dci_at_terms'])) {
+        $legacy = dci_at_admin_list_term_id();
+        return $legacy ? [$legacy] : [];
+    }
+    $raw = wp_unslash($_GET['dci_at_terms']);
+    $values = is_array($raw) ? $raw : explode(',', (string) $raw);
+    $ids = [];
+    foreach ($values as $value) {
+        if (is_scalar($value) && preg_match('/^[1-9][0-9]*$/D', (string) $value)) {
+            $id = absint($value);
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+    }
+    return array_values($ids);
+}
+
+/**
  * Ordina alfabeticamente i fratelli e visita ogni ramo prima del successivo.
  * Tutte le categorie restano selezionabili, incluse quelle di primo livello.
  */
@@ -445,7 +468,7 @@ function dci_at_render_admin_category_filter($post_type, $which) {
         return;
     }
 
-    $selected = dci_at_admin_list_term_id();
+    $selected = dci_at_admin_list_term_ids();
     $entries = dci_at_get_admin_category_tree($terms);
     $term_map = [];
     $custom_types = function_exists('dci_elemento_trasparenza_get_custom_type_terms')
@@ -461,8 +484,8 @@ function dci_at_render_admin_category_filter($post_type, $which) {
     update_termmeta_cache(array_keys($term_map));
     ?>
     <label for="dci-at-list-term" class="screen-reader-text"><?php esc_html_e('Filtra per categoria Trasparenza', 'design_comuni_italia'); ?></label>
-    <select id="dci-at-list-term" name="dci_at_term">
-        <option value="0" <?php selected($selected, 0); ?>><?php esc_html_e('Tutte le categorie Trasparenza', 'design_comuni_italia'); ?></option>
+    <select id="dci-at-list-term" name="dci_at_terms[]" multiple size="4">
+        <option value="0" <?php selected(empty($selected)); ?>><?php esc_html_e('Tutte le categorie Trasparenza', 'design_comuni_italia'); ?></option>
         <?php foreach ($entries as $entry) {
             $level = $entry['level'];
             $term = $term_map[$entry['id']];
@@ -503,140 +526,74 @@ function dci_at_render_admin_category_filter($post_type, $which) {
                 data-custom="<?php echo esc_attr($states['custom'] ?? ''); ?>"
                 data-external="<?php echo esc_attr($states['external'] ?? ''); ?>"
                 title="<?php echo esc_attr($entry['path'] . $suffix); ?>"
-                value="<?php echo esc_attr($entry['id']); ?>" <?php selected($selected, $entry['id']); ?>><?php echo esc_html($label); ?></option>
+                value="<?php echo esc_attr($entry['id']); ?>" <?php selected(in_array($entry['id'], $selected, true)); ?>><?php echo esc_html($label); ?></option>
         <?php } ?>
     </select>
+    <button type="button" class="button dci-at-modal-trigger" id="dci-at-modal-trigger" hidden>
+        <span class="dci-at-modal-trigger-icon" aria-hidden="true"></span>
+        <span id="dci-at-modal-trigger-label"><?php esc_html_e('Filtra voci di Trasparenza', 'design_comuni_italia'); ?></span>
+    </button>
+    <dialog id="dci-at-filter-dialog" class="dci-at-modal" aria-labelledby="dci-at-modal-title">
+        <header class="dci-at-modal-header">
+            <div class="dci-at-modal-heading-icon" data-icon="filter" aria-hidden="true"></div>
+            <div class="dci-at-modal-heading">
+                <h2 id="dci-at-modal-title">Filtra voci di Trasparenza</h2>
+                <p>Cerca, seleziona e filtra le sezioni/categorie da visualizzare.</p>
+            </div>
+            <button type="button" class="dci-at-modal-button" id="dci-at-modal-help"><span data-icon="info"></span> Guida ai filtri</button>
+            <button type="button" class="dci-at-modal-close" data-close aria-label="Chiudi"><span data-icon="close"></span></button>
+        </header>
+        <div class="dci-at-modal-guide" id="dci-at-modal-guide" hidden>Apri o chiudi i rami con le frecce. Seleziona le singole categorie con le caselle: una categoria padre non seleziona automaticamente le sottocategorie. I documenti saranno filtrati per almeno una delle categorie scelte. Senza selezione, vengono mostrate tutte le categorie.</div>
+        <div class="dci-at-modal-body">
+            <aside class="dci-at-modal-sidebar" aria-label="Filtri per stato">
+                <div class="dci-at-modal-tabs">
+                    <button type="button" data-status="all" aria-pressed="true"><span data-icon="root"></span><span>Tutte le voci</span><strong data-count="all">0</strong></button>
+                    <button type="button" data-status="custom" aria-pressed="false"><span data-icon="custom"></span><span>Voci personalizzate</span><strong data-count="custom">0</strong></button>
+                    <button type="button" data-status="hidden" aria-pressed="false"><span data-icon="hidden"></span><span>Voci nascoste</span><strong data-count="hidden">0</strong></button>
+                    <button type="button" data-status="external" aria-pressed="false"><span data-icon="external"></span><span>Collegamenti esterni</span><strong data-count="external">0</strong></button>
+                </div>
+                <section class="dci-at-modal-summary" aria-label="Riepilogo risultati">
+                    <h3>Riepilogo risultati</h3>
+                    <div class="dci-at-modal-donut" aria-hidden="true"><div><strong id="dci-at-modal-found">0</strong><span>voci trovate</span></div></div>
+                    <div class="dci-at-modal-stat"><i class="visible"></i>Visibili standard<strong data-summary="visible">0</strong></div>
+                    <div class="dci-at-modal-stat"><i class="hidden"></i>Nascoste<strong data-summary="hidden">0</strong></div>
+                    <div class="dci-at-modal-stat"><i class="custom"></i>Personalizzate visibili<strong data-summary="custom">0</strong></div>
+                </section>
+            </aside>
+            <section class="dci-at-modal-main" aria-label="Elenco categorie">
+                <div class="dci-at-modal-controls">
+                    <label class="dci-at-modal-search"><span data-icon="search"></span><span class="screen-reader-text">Cerca una voce</span><input id="dci-at-modal-search" type="search" placeholder="Cerca una voce (es. affidamento, bandi...)"></label>
+                    <label><span class="screen-reader-text">Stato</span><select id="dci-at-modal-status"><option value="all">Stato: Tutti</option><option value="visible">Visibili</option><option value="custom">Personalizzate</option><option value="hidden">Nascoste</option><option value="external">Collegamenti esterni</option></select></label>
+                    <label><span class="screen-reader-text">Ordina</span><select id="dci-at-modal-order"><option value="tree">Ordina: Gerarchico</option><option value="alpha">Ordina: Alfabetico</option></select></label>
+                </div>
+                <div id="dci-at-modal-results" class="dci-at-modal-results" aria-label="Categorie di Trasparenza"></div>
+                <p id="dci-at-modal-result-status" class="screen-reader-text" role="status"></p>
+            </section>
+        </div>
+        <footer class="dci-at-modal-footer">
+            <span id="dci-at-modal-selection-count" role="status"><strong>0</strong> voci selezionate</span>
+            <div class="dci-at-modal-actions">
+                <button type="button" class="dci-at-modal-button" id="dci-at-modal-reset"><span data-icon="reset"></span> Reimposta filtri</button>
+                <button type="button" class="dci-at-modal-button" data-close>Annulla</button>
+                <button type="button" class="dci-at-modal-button primary" id="dci-at-modal-apply"><span data-icon="check"></span> Applica filtri</button>
+            </div>
+        </footer>
+    </dialog>
     <?php
 }
 
-/**
- * Riutilizza Select2 già incluso nel tema per rendere affidabili i rientri
- * e il grassetto. Il select nativo rimane operativo senza JavaScript.
- */
+/** Carica il filtro avanzato esclusivamente nell'elenco Elementi Trasparenza. */
 function dci_at_enqueue_admin_category_filter($hook_suffix) {
     $screen = get_current_screen();
     if ($hook_suffix !== 'edit.php' || !$screen || $screen->post_type !== 'elemento_trasparenza') {
         return;
     }
-
-    $assets = get_template_directory_uri() . '/inc/lib/cmb-field-select2-master';
-    wp_enqueue_style('pw-select2', $assets . '/css/select2.min.css', [], '4.0.3');
-    wp_enqueue_script('pw-select2', $assets . '/js/select2.min.js', ['jquery'], '4.0.3', true);
-
-    wp_add_inline_script('pw-select2', <<<'JS'
-jQuery(function ($) {
-    var $filter = $('#dci-at-list-term');
-    if (!$filter.length || !$.fn.select2 || $filter.data('select2')) {
-        return;
-    }
-
-    // Sottoinsieme delle icone SVG Bootstrap Italia già presenti in
-    // template-parts/common/sprites.php. Nessuna libreria aggiuntiva o CDN.
-    var iconPaths = {
-        "filter": [
-            "M4 12c.1.5-.3.9-.8 1H3c-.6 0-1-.4-1-1s.4-1 1-1c.5-.1.9.3 1 .8v.2zM3 4.5c-.5-.1-.9.3-1 .8v.2c-.1.5.3.9.8 1H3c.5.1.9-.3 1-.8v-.2c.1-.5-.3-.9-.8-1H3zm0 13c-.6 0-1 .4-1 1s.4 1 1 1 1-.4 1-1-.4-1-1-1zM6 5v1h16V5H6zm0 7.5h16v-1H6v1zM6 19h16v-1H6v1z"
-        ],
-        "root": [
-            "M21 2H3v4h1v16h16V6h1V2zm-2 19H5V6h14v15zm1-16H4V3h16v2z",
-            "M8 8h8v1H8z"
-        ],
-        "branch": [
-            "M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm1 12c.1.5-.3.9-.8 1H4c-.5.1-.9-.3-1-.8V6c-.1-.5.3-.9.8-1h5.8l1.7 1.7.3.3H20c.5-.1.9.3 1 .8V18zM4 8h16v1H4V8z"
-        ],
-        "leaf": [
-            "M14.7 2H6.5C5.7 2 5 2.7 5 3.5v17c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V6.3L14.7 2zm.3 1.7L17.3 6h-1.8c-.3 0-.5-.2-.5-.5V3.7zM17.5 21h-11c-.3 0-.5-.2-.5-.5v-17c0-.3.2-.5.5-.5H14v2.5c0 .8.7 1.5 1.5 1.5H18v13.5c0 .3-.2.5-.5.5zM8 9h8v1H8V9zm0 2h8v1H8v-1zm0 2h4v1H8v-1z"
-        ],
-        "hidden": [
-            "M15 12c0-.7-.3-1.4-.7-1.9l.4-1.1c.8.8 1.3 1.9 1.3 3 0 2.2-1.7 3.9-3.9 4l.4-1.1c1.4-.2 2.5-1.4 2.5-2.9zM3.1 12C4.8 8.6 8.2 6.5 12 6.5h.4l.4-.9H12c-4.1 0-7.9 2.3-9.8 6L2 12l.2.5c1.3 2.5 3.5 4.4 6.1 5.3l.3-.9C6.2 16 4.2 14.3 3.1 12zm18.7-.5c-1.3-2.5-3.5-4.4-6.1-5.3l-.3.9c2.4.9 4.4 2.6 5.5 4.9a9.88 9.88 0 01-8.9 5.5h-.4l-.4.9h.8c4.1 0 7.9-2.3 9.8-6l.2-.4-.2-.5zM11.5 9.1l.4-1.1C9.7 8.1 8 9.8 8 12c0 1.1.5 2.2 1.3 3l.4-1.1c-.4-.5-.7-1.2-.7-1.9 0-1.5 1.1-2.7 2.5-2.9zm3.1-5.7L8.5 20.3l.9.3 6.1-16.9-.9-.3z"
-        ],
-        "custom": [
-            "M12 7.5c-2.5 0-4.5 2-4.5 4.5s2 4.5 4.5 4.5 4.5-2 4.5-4.5-2-4.5-4.5-4.5zm0 8c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm9.8-1.6c.1-.6.2-1.3.2-1.9 0-.6-.1-1.3-.2-1.9l-2.1-.3c-.2-.6-.4-1.2-.7-1.7l1.3-1.7c-.7-1.1-1.6-2-2.7-2.7L15.9 5l-1.7-.7-.3-2.1L12 2l-1.9.2-.3 2.1-1.7.7-1.7-1.3c-1.1.7-2 1.6-2.7 2.7L5 8.1c-.3.5-.5 1.1-.7 1.7l-2.1.3c-.1.6-.2 1.3-.2 1.9 0 .6.1 1.3.2 1.9l2.1.3c.2.6.4 1.2.7 1.7l-1.3 1.7c.7 1.1 1.6 2 2.7 2.7L8.1 19l1.7.7.3 2.1 1.9.2 1.9-.2.3-2.1 1.7-.7 1.7 1.3c1.1-.7 2-1.6 2.7-2.7L19 15.9c.3-.5.5-1.1.7-1.7l2.1-.3zm-2.9-.7l-.2.7c-.1.5-.3 1-.6 1.5l-.3.6.4.5.8 1.1c-.4.5-.9 1-1.4 1.4l-1.1-.8-.5-.4-.6.3c-.5.3-1 .5-1.5.6l-.7.2v.7l-.2 1.3h-2l-.2-1.3v-.7l-.7-.2c-.5-.1-1-.3-1.5-.6l-.6-.3-.5.4-1.1.8c-.5-.4-1-.9-1.4-1.4l.8-1.1.4-.5-.3-.6c-.3-.5-.5-1-.6-1.5l-.2-.7h-.7L3.1 13c-.1-.3-.1-.7-.1-1 0-.3 0-.7.1-1l1.3-.2h.7l.2-.7c.1-.5.3-1 .6-1.5l.3-.6-.4-.5L5 6.4 6.4 5l1.1.8.5.4.6-.3c.5-.3 1-.5 1.5-.6l.7-.2v-.7l.2-1.3h2l.2 1.3v.7l.7.2c.5.1 1 .3 1.5.6l.6.3.5-.4 1.1-.8c.5.4 1 .9 1.4 1.4l-.8 1.1-.4.5.3.6c.3.5.5 1 .6 1.5l.2.7h.7l1.3.2c.1.3.1.7.1 1 0 .3 0 .7-.1 1l-1.3.2h-.7z"
-        ],
-        "external": [
-            "M21 3v6h-1V4.7l-7.6 7.7-.8-.8L19.3 4H15V3h6zm-4 16.5c0 .3-.2.5-.5.5h-12c-.3 0-.5-.2-.5-.5v-12c0-.3.2-.5.5-.5H12V6H4.5C3.7 6 3 6.7 3 7.5v12c0 .8.7 1.5 1.5 1.5h12c.8 0 1.5-.7 1.5-1.5V12h-1v7.5z"
-        ]
-    };
-
-    function icon(name) {
-        var ns = 'http://www.w3.org/2000/svg';
-        var svg = document.createElementNS(ns, 'svg');
-        svg.setAttribute('class', 'dci-at-filter-icon');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('aria-hidden', 'true');
-        svg.setAttribute('focusable', 'false');
-        (iconPaths[name] || []).forEach(function (data) {
-            var path = document.createElementNS(ns, 'path');
-            path.setAttribute('d', data);
-            svg.appendChild(path);
-        });
-        return $(svg);
-    }
-
-    function renderCategory(item, selected) {
-        var option = item.element;
-        if (!option || !option.hasAttribute('data-level')) {
-            return $('<span>', { 'class': 'dci-at-filter-result dci-at-filter-all' })
-                .append(icon('filter'), $('<span>', { 'class': 'dci-at-filter-name' }).text(item.text));
-        }
-
-        var level = Number(option.getAttribute('data-level')) || 1;
-        var branch = option.getAttribute('data-branch') === '1';
-        var hidden = option.getAttribute('data-hidden');
-        var custom = option.getAttribute('data-custom');
-        var external = option.getAttribute('data-external');
-        var $row = $('<span>', {
-            'class': 'dci-at-filter-result dci-at-filter-level--' + Math.min(level, 5),
-            title: option.title
-        });
-        if (!selected) {
-            // Limita solo il rientro visivo sui display stretti, non i livelli.
-            $row[0].style.setProperty('--category-indent', ((level - 1) * 20) + 'px');
-        }
-
-        $row.toggleClass('is-hidden-category', !!hidden)
-            .toggleClass('is-custom-category', !!custom)
-            .toggleClass('has-external-link', !!external)
-            .append(icon(level === 1 ? 'root' : branch ? 'branch' : 'leaf'))
-            .append($('<span>', { 'class': 'dci-at-filter-name' })
-                .text(option.getAttribute(selected ? 'data-path' : 'data-name')));
-
-        var $states = $('<span>', { 'class': 'dci-at-filter-states' });
-        [
-            { label: hidden, icon: 'hidden', css: 'hidden-category' },
-            { label: custom, icon: 'custom', css: 'custom-category' },
-            { label: external, icon: 'external', css: 'external-category' }
-        ].forEach(function (state) {
-            if (!state.label) {
-                return;
-            }
-            var $state = $('<span>', {
-                'class': 'dci-at-filter-state ' + state.css,
-                title: state.label
-            }).append(icon(state.icon), $('<span>', { 'class': 'screen-reader-text' }).text(state.label));
-            $states.append($state);
-        });
-        if ($states.children().length) {
-            $row.append($states);
-        }
-        return $row;
-    }
-
-    $filter.on('select2:open.dciAtFilter', function () {
-        $('#select2-dci-at-list-term-results').closest('.select2-dropdown')
-            .addClass('dci-at-filter-dropdown');
-    });
-    $filter.select2({
-        width: 'resolve',
-        templateResult: function (item) {
-            return item.element ? renderCategory(item, false) : item.text;
-        },
-        templateSelection: function (item) {
-            return renderCategory(item, true);
-        }
-    });
-});
-JS
-    );
+    $base = get_template_directory();
+    $uri = get_template_directory_uri();
+    $css = '/inc/admin-css/trasparenza-filtro-modale.css';
+    $js = '/inc/admin-js/trasparenza-filtro-modale.js';
+    wp_enqueue_style('dci-at-filter-modal', $uri . $css, [], filemtime($base . $css));
+    wp_enqueue_script('dci-at-filter-modal', $uri . $js, [], filemtime($base . $js), true);
 }
 add_action('admin_enqueue_scripts', 'dci_at_enqueue_admin_category_filter', 30);
 
@@ -647,13 +604,13 @@ function dci_at_filter_admin_elements_by_category($query) {
         return;
     }
 
-    $term_id = dci_at_admin_list_term_id();
+    $term_ids = dci_at_admin_list_term_ids();
     $query->set('tipi_cat_amm_trasp', '');
-    if (!$term_id) {
+    if (!$term_ids) {
         return;
     }
 
-    $category = ['taxonomy' => 'tipi_cat_amm_trasp', 'field' => 'term_id', 'terms' => [$term_id], 'include_children' => false];
+    $category = ['taxonomy' => 'tipi_cat_amm_trasp', 'field' => 'term_id', 'terms' => $term_ids, 'operator' => 'IN', 'include_children' => false];
     $existing = $query->get('tax_query');
     $query->set('tax_query', $existing ? ['relation' => 'AND', $existing, $category] : [$category]);
 }

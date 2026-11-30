@@ -611,8 +611,8 @@ function dci_at_render_admin_category_filter($post_type, $which) {
                 </section>
             </aside>
             <section class="dci-at-modal-main" aria-label="Elenco categorie">
-                <details class="dci-at-document-filters" id="dci-at-document-filters" data-today="<?php echo esc_attr(current_time('Y-m-d')); ?>">
-                    <summary><span>Filtri documenti</span><strong id="dci-at-document-count">0 attivi</strong></summary>
+                <details open class="dci-at-document-filters" id="dci-at-document-filters" data-today="<?php echo esc_attr(current_time('Y-m-d')); ?>">
+                    <summary><span>Periodo, anno e autore</span><strong id="dci-at-document-count">0 attivi</strong></summary>
                     <div class="dci-at-document-grid">
                     <label class="dci-at-document-field"><span>Periodo di pubblicazione</span>
                         <select id="dci-at-document-period">
@@ -683,6 +683,8 @@ function dci_at_admin_document_state($states, $post) {
         // WordPress rende gli stati nella propria etichetta testuale in grassetto.
         $states['draft'] = __('Bozza', 'design_comuni_italia');
     }
+    // Raccogli l'anteprima quando WordPress rende il titolo della riga effettiva.
+    dci_at_admin_document_preview($post);
     return $states;
 }
 
@@ -707,25 +709,30 @@ function dci_at_admin_document_excerpt($value) {
     return $value;
 }
 
-/** Usa soltanto i post della pagina corrente, sfruttando la cache meta di WP_Query. */
-add_action('admin_footer', 'dci_at_admin_document_excerpt_data');
+/**
+ * Memorizza le anteprime delle sole righe realmente renderizzate.
+ * La cache meta dei post evita query aggiuntive per ogni titolo.
+ */
+function dci_at_admin_document_preview($post = null) {
+    static $descriptions = [];
+    if ($post instanceof WP_Post && $post->post_type === 'elemento_trasparenza'
+        && !array_key_exists($post->ID, $descriptions)) {
+        $descriptions[$post->ID] = dci_at_admin_document_excerpt(
+            get_post_meta($post->ID, '_dci_elemento_trasparenza_descrizione_breve', true)
+        );
+    }
+    return $descriptions;
+}
+
+/** Dati delle righe effettive, disponibili prima degli script nel footer. */
+add_action('admin_footer', 'dci_at_admin_document_excerpt_data', 5);
 function dci_at_admin_document_excerpt_data() {
     if (!dci_at_is_admin_document_list()) {
         return;
     }
-    global $wp_query;
-    $posts = isset($wp_query->posts) ? $wp_query->posts : [];
-    $descriptions = [];
-    foreach ($posts as $post) {
-        if (!$post instanceof WP_Post || $post->post_type !== 'elemento_trasparenza'
-            || (!current_user_can('edit_post', $post->ID) && !current_user_can('read_post', $post->ID))) {
-            continue;
-        }
-        $preview = dci_at_admin_document_excerpt(get_post_meta($post->ID, '_dci_elemento_trasparenza_descrizione_breve', true));
-        if ($preview !== '') {
-            $descriptions[$post->ID] = $preview;
-        }
-    }
+    $descriptions = array_filter(dci_at_admin_document_preview(), static function ($preview) {
+        return $preview !== '';
+    });
     if ($descriptions) {
         echo '<script type="application/json" id="dci-at-list-descriptions">' .
             wp_json_encode((object) $descriptions, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) .
@@ -743,8 +750,9 @@ function dci_at_enqueue_admin_category_filter($hook_suffix) {
     $uri = get_template_directory_uri();
     $css = '/inc/admin-css/trasparenza-filtro-modale.css';
     $js = '/inc/admin-js/trasparenza-filtro-modale.js';
-    wp_enqueue_style('dci-at-filter-modal', $uri . $css, [], filemtime($base . $css));
-    wp_enqueue_script('dci-at-filter-modal', $uri . $js, [], filemtime($base . $js), true);
+    // La versione basata sul contenuto cambia anche se il deploy conserva i timestamp.
+    wp_enqueue_style('dci-at-filter-modal', $uri . $css, [], substr(hash_file('sha256', $base . $css), 0, 12));
+    wp_enqueue_script('dci-at-filter-modal', $uri . $js, [], substr(hash_file('sha256', $base . $js), 0, 12), true);
 }
 add_action('admin_enqueue_scripts', 'dci_at_enqueue_admin_category_filter', 30);
 

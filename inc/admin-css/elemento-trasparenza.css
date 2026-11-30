@@ -1196,10 +1196,10 @@ body.dci-transparency-categories-open {
     content: " *";
     color: #a12623;
 }
-/* Filtro gerarchico: struttura ad albero, con select nativo di riserva. */
+/* Filtro gerarchico: livelli e stati, senza modificare i valori del select. */
 .post-type-elemento_trasparenza #dci-at-list-term {
-    width: 27rem;
-    max-width: min(100%, 27rem);
+    width: 31rem;
+    max-width: min(100%, 31rem);
     border-color: #8fa7bf;
     border-radius: 6px;
     color: #243047;
@@ -1208,9 +1208,11 @@ body.dci-transparency-categories-open {
     border-color: #2271b1;
     box-shadow: 0 0 0 1px #2271b1;
 }
-#dci-at-list-term option { color: #243047; font-weight: 400; }
-#dci-at-list-term option.dci-at-filter-level--1 { color: #174b83; background-color: #e8f1fb; }
+#dci-at-list-term option { color: #243047; }
+#dci-at-list-term option.dci-at-filter-level--1 { color: #174b83; font-weight: 600; }
 #dci-at-list-term option.dci-at-filter-level--2 { font-weight: 700; }
+#dci-at-list-term option.is-custom-category { color: #7437a0; }
+#dci-at-list-term option.is-hidden-category { color: #68717b; }
 
 .post-type-elemento_trasparenza #dci-at-list-term + .select2-container {
     float: left;
@@ -1218,43 +1220,105 @@ body.dci-transparency-categories-open {
     margin: 0 6px 0 0;
 }
 #dci-at-list-term + .select2-container .select2-selection--single {
-    height: 30px;
+    height: 32px;
     border: 1px solid #8fa7bf;
     border-radius: 6px;
 }
 #dci-at-list-term + .select2-container .select2-selection__rendered {
-    line-height: 28px;
+    line-height: 30px;
     color: #243047;
+    padding-right: 24px;
 }
-#dci-at-list-term + .select2-container .select2-selection__arrow { height: 28px; }
+#dci-at-list-term + .select2-container .select2-selection__arrow { height: 30px; }
 #dci-at-list-term + .select2-container--focus .select2-selection--single,
 #dci-at-list-term + .select2-container--open .select2-selection--single {
     border-color: #2271b1;
     box-shadow: 0 0 0 1px #2271b1;
 }
-#select2-dci-at-list-term-results { max-height: min(420px, 55vh); }
+#select2-dci-at-list-term-results { max-height: min(520px, 65vh); }
 #select2-dci-at-list-term-results .select2-results__option {
-    padding: 5px 9px;
+    padding: 3px 7px;
     line-height: 1.45;
     overflow-wrap: anywhere;
 }
-#select2-dci-at-list-term-results .dci-at-filter-result {
-    display: block;
+#select2-dci-at-list-term-results .dci-at-filter-result,
+#dci-at-list-term + .select2-container .dci-at-filter-result {
+    --category-color: #243047;
+    --category-bg: transparent;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    min-width: 0;
+    border-radius: 5px;
+    color: var(--category-color);
+    background-color: var(--category-bg);
     font-weight: 400;
-    color: #243047;
 }
-#select2-dci-at-list-term-results .dci-at-filter-level--1 {
-    color: #174b83;
-    border-top: 1px solid #d5e0ed;
-    padding-top: 5px;
+#select2-dci-at-list-term-results .dci-at-filter-result { padding-block: 5px; padding-inline-end: 6px; }
+#select2-dci-at-list-term-results .dci-at-filter-level--1,
+#dci-at-list-term + .select2-container .dci-at-filter-level--1 {
+    --category-color: #174b83;
+    font-weight: 600;
 }
-#select2-dci-at-list-term-results .dci-at-filter-level--2 { font-weight: 700; }
-#select2-dci-at-list-term-results .dci-at-filter-level--3 { color: #44546a; }
+#select2-dci-at-list-term-results .dci-at-filter-level--1 { --category-bg: #e8f1fb; border-top: 1px solid #d5e0ed; }
+#select2-dci-at-list-term-results .dci-at-filter-level--2,
+#dci-at-list-term + .select2-container .dci-at-filter-level--2 { --category-color: #17605f; font-weight: 700; }
+#select2-dci-at-list-term-results .dci-at-filter-level--3,
+#dci-at-list-term + .select2-container .dci-at-filter-level--3 { --category-color: #315681; }
 #select2-dci-at-list-term-results .dci-at-filter-level--4,
-#select2-dci-at-list-term-results .dci-at-filter-level--5 { color: #596780; }
+#dci-at-list-term + .select2-container .dci-at-filter-level--4 { --category-color: #80501d; }
+#select2-dci-at-list-term-results .dci-at-filter-level--5,
+#dci-at-list-term + .select2-container .dci-at-filter-level--5 { --category-color: #48566a; }
+
+#select2-dci-at-list-term-results .is-custom-category,
+#dci-at-list-term + .select2-container .is-custom-category { --category-color: #7437a0; }
+#select2-dci-at-list-term-results .is-custom-category { --category-bg: #f4edfa; }
+#select2-dci-at-list-term-results .is-hidden-category,
+#dci-at-list-term + .select2-container .is-hidden-category { --category-color: #68717b; }
+#select2-dci-at-list-term-results .is-hidden-category { --category-bg: #f1f2f4; }
+
+#select2-dci-at-list-term-results .dci-at-filter-name,
+#dci-at-list-term + .select2-container .dci-at-filter-name { flex: 1 1 auto; min-width: 0; }
+#select2-dci-at-list-term-results .dci-at-filter-result > .dashicons,
+#dci-at-list-term + .select2-container .dci-at-filter-result > .dashicons,
+#select2-dci-at-list-term-results .dci-at-filter-state .dashicons,
+#dci-at-list-term + .select2-container .dci-at-filter-state .dashicons {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    line-height: 16px;
+}
+#select2-dci-at-list-term-results .dci-at-filter-result > .dashicons { margin-top: 2px; }
+#select2-dci-at-list-term-results .dci-at-filter-states,
+#dci-at-list-term + .select2-container .dci-at-filter-states {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: auto;
+}
+#select2-dci-at-list-term-results .dci-at-filter-state,
+#dci-at-list-term + .select2-container .dci-at-filter-state {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+    border-radius: 4px;
+}
+.dci-at-filter-state.hidden-category { color: #68717b; background: #e4e6e9; }
+.dci-at-filter-state.custom-category { color: #7437a0; background: #eee2f9; }
+.dci-at-filter-state.external-category { color: #0c648d; background: #e5f2f8; }
 #select2-dci-at-list-term-results .select2-results__option--highlighted .dci-at-filter-result {
-    color: inherit;
+    --category-bg: transparent;
+    --category-color: inherit;
     border-color: transparent;
+}
+#dci-at-list-term + .select2-container .dci-at-filter-result { align-items: center; height: 30px; }
+#dci-at-list-term + .select2-container .dci-at-filter-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 @media (max-width: 782px) {
     .post-type-elemento_trasparenza #dci-at-list-term,

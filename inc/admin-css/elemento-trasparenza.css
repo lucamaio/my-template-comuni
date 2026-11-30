@@ -1245,9 +1245,11 @@ body.dci-transparency-categories-open {
 #dci-at-list-term + .select2-container .dci-at-filter-result {
     --category-color: #243047;
     --category-bg: transparent;
-    display: flex;
-    align-items: flex-start;
-    gap: 7px;
+    /* Colonne indipendenti: l'icona non può occupare lo spazio del testo. */
+    display: grid !important;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 8px;
     min-width: 0;
     border-radius: 5px;
     color: var(--category-color);
@@ -1278,25 +1280,65 @@ body.dci-transparency-categories-open {
 #select2-dci-at-list-term-results .is-hidden-category { --category-bg: #f1f2f4; }
 
 #select2-dci-at-list-term-results .dci-at-filter-name,
-#dci-at-list-term + .select2-container .dci-at-filter-name { flex: 1 1 auto; min-width: 0; }
+#dci-at-list-term + .select2-container .dci-at-filter-name {
+    display: block !important;
+    position: static !important;
+    float: none !important;
+    grid-column: 2;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow-wrap: anywhere;
+}
 #select2-dci-at-list-term-results .dci-at-filter-result > .dashicons,
 #dci-at-list-term + .select2-container .dci-at-filter-result > .dashicons,
 #select2-dci-at-list-term-results .dci-at-filter-state .dashicons,
 #dci-at-list-term + .select2-container .dci-at-filter-state .dashicons {
-    flex: 0 0 16px;
-    width: 16px;
-    height: 16px;
-    font-size: 16px;
-    line-height: 16px;
+    /* Neutralizza le regole generiche delle icone di altri componenti admin. */
+    display: inline-block !important;
+    position: static !important;
+    float: none !important;
+    inset: auto !important;
+    transform: none !important;
+    box-sizing: border-box;
+    flex: 0 0 18px;
+    width: 18px !important;
+    min-width: 18px !important;
+    height: 18px !important;
+    font-size: 16px !important;
+    line-height: 18px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    text-align: center;
 }
-#select2-dci-at-list-term-results .dci-at-filter-result > .dashicons { margin-top: 2px; }
+#select2-dci-at-list-term-results .dci-at-filter-result .dashicons::before,
+#dci-at-list-term + .select2-container .dci-at-filter-result .dashicons::before {
+    display: inline-block !important;
+    position: static !important;
+    float: none !important;
+    margin: 0 !important;
+    transform: none !important;
+    line-height: inherit !important;
+}
+#select2-dci-at-list-term-results .dci-at-filter-result > .dashicons,
+#dci-at-list-term + .select2-container .dci-at-filter-result > .dashicons {
+    grid-column: 1;
+    align-self: start;
+}
+#select2-dci-at-list-term-results .dci-at-filter-result > .dashicons {
+    align-self: start;
+    margin-top: 1px !important;
+}
+#dci-at-list-term + .select2-container .dci-at-filter-result > .dashicons { align-self: center; }
 #select2-dci-at-list-term-results .dci-at-filter-states,
 #dci-at-list-term + .select2-container .dci-at-filter-states {
-    display: inline-flex;
-    flex: 0 0 auto;
+    display: inline-flex !important;
+    position: static !important;
+    grid-column: 3;
     align-items: center;
+    justify-self: end;
     gap: 4px;
-    margin-inline-start: auto;
+    margin-inline-start: 0;
 }
 #select2-dci-at-list-term-results .dci-at-filter-state,
 #dci-at-list-term + .select2-container .dci-at-filter-state {
@@ -1314,7 +1356,10 @@ body.dci-transparency-categories-open {
     --category-color: inherit;
     border-color: transparent;
 }
-#dci-at-list-term + .select2-container .dci-at-filter-result { align-items: center; height: 30px; }
+#dci-at-list-term + .select2-container .dci-at-filter-result {
+    align-items: center;
+    height: 30px;
+}
 #dci-at-list-term + .select2-container .dci-at-filter-name {
     white-space: nowrap;
     overflow: hidden;

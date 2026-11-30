@@ -337,7 +337,7 @@ add_action('deleted_option', 'dci_maybe_bump_async_template_parts_cache_version_
 function dci_async_template_parts_cache_key($template_key, $page_id, $term_id, $taxonomy, $query_string, $current_url = '') {
     return 'dci_async_tpl_' . md5(wp_json_encode(array(
         'version' => dci_async_template_parts_cache_version(),
-        'schema' => 'pagination-context-v3',
+        'schema' => 'pagination-context-v5',
         'template_key' => $template_key,
         'page_id' => (int) $page_id,
         'term_id' => (int) $term_id,
@@ -438,6 +438,11 @@ function dci_load_template_part_ajax() {
 
     if (!isset($templates[$template_key])) {
         wp_send_json_error(array('message' => 'Template non disponibile.'), 404);
+    }
+    if ($template_key === 'trasparenza-risultati-paginati'
+        && (!$public_term || $public_term->taxonomy !== 'tipi_cat_amm_trasp'
+            || trim((string) get_term_meta($public_term->term_id, 'term_url', true)) !== '')) {
+        wp_send_json_error(array('message' => 'Categoria non disponibile.'), 404);
     }
 
     $query_string = isset($_POST['query_string']) ? (string) wp_unslash($_POST['query_string']) : '';
@@ -632,6 +637,7 @@ require get_template_directory() . '/walkers/footer-info.php';
  *  Caricamento dati Trasparenza
  */
 require get_template_directory() . '/inc/activationTrasparenza.php';
+require get_template_directory() . '/inc/trasparenza-pubblicazioni.php';
 
 
 /**
@@ -2895,42 +2901,25 @@ add_action('pre_get_posts', function (WP_Query $query) {
     }
 
     if (!$query->is_tax('tipi_cat_amm_trasp')) {
+        if ($query->is_search() && array_intersect(['elemento_trasparenza', 'any'], (array) $query->get('post_type'))) {
+            $query->set('dci_at_publications', 'public');
+            $query->set('dci_at_mixed_search', true);
+            $query->set('dci_at_search_exception_terms', dci_at_search_exception_term_ids());
+        }
         return;
     }
 
-    $max_posts = dci_sanitize_posts_per_page(isset($_GET['max_posts']) ? $_GET['max_posts'] : 10, 10, 50);
-
-    $search = isset($_GET['search']) ? dci_removeslashes($_GET['search']) : '';
-    $order_type = isset($_GET['order_type']) ? sanitize_key($_GET['order_type']) : 'data_desc';
-
-    $query->set('post_type', 'elemento_trasparenza');
-    $query->set('posts_per_page', $max_posts);
-
-    $term_slug = (string) $query->get('tipi_cat_amm_trasp');
-    if ($term_slug !== '') {
-        $term = get_term_by('slug', $term_slug, 'tipi_cat_amm_trasp');
-        if ($term && !is_wp_error($term)) {
-            $query->set('tax_query', array(
-                array(
-                    'taxonomy' => 'tipi_cat_amm_trasp',
-                    'field' => 'term_id',
-                    'terms' => array((int) $term->term_id),
-                    'include_children' => false,
-                ),
-            ));
-        }
+    $term = $query->get_queried_object();
+    if (!$term instanceof WP_Term) {
+        return;
     }
 
-    if ($search !== '') {
-        $query->set('s', $search);
+    $args = dci_at_section_request_args($term);
+    if (dci_at_section_shows_archive($args)) {
+        $args['dci_at_publications'] = 'all';
     }
-
-    if ($order_type === 'alfabetico_asc' || $order_type === 'alfabetico_desc') {
-        $query->set('orderby', 'title');
-        $query->set('order', $order_type === 'alfabetico_desc' ? 'DESC' : 'ASC');
-    } else {
-        $query->set('orderby', 'date');
-        $query->set('order', $order_type === 'data_asc' ? 'ASC' : 'DESC');
+    foreach ($args as $key => $value) {
+        $query->set($key, $value);
     }
 });
 

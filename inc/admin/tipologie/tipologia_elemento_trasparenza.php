@@ -49,8 +49,130 @@ function dci_register_post_type_elemento_trasparenza()
 
     register_post_type('elemento_trasparenza', $args);
 
+    register_post_meta('elemento_trasparenza', DCI_AT_POST_KEEP, array(
+        'type'              => 'boolean',
+        'single'            => true,
+        'show_in_rest'      => false,
+        'sanitize_callback' => static function ($value) {
+            return in_array($value, [true, 1, '1', 'on'], true) ? 'on' : '';
+        },
+        'auth_callback'     => static function ($allowed, $key, $post_id, $user_id) {
+            return dci_at_can_manage_post_exception($user_id);
+        },
+    ));
+
 
     remove_post_type_support('elemento_trasparenza', 'editor');
+}
+
+function dci_at_can_manage_post_exception($user_id = 0) {
+    $user = $user_id ? get_userdata($user_id) : wp_get_current_user();
+    return $user instanceof WP_User && user_can($user, 'manage_options')
+        && (in_array('administrator', $user->roles, true) || (is_multisite() && is_super_admin($user->ID)));
+}
+
+function dci_at_guard_publication_post_meta($check, $post_id, $key, $value) {
+    if (!in_array($key, [DCI_AT_POST_KEEP, DCI_AT_POST_REFERENCE_YEAR], true)
+        || get_post_type($post_id) !== 'elemento_trasparenza') {
+        return $check;
+    }
+    if ($key === DCI_AT_POST_KEEP && !dci_at_can_manage_post_exception()) {
+        return false;
+    }
+    if ($key === DCI_AT_POST_REFERENCE_YEAR && $value !== '' && !dci_at_parse_year($value)) {
+        return false;
+    }
+    return $check;
+}
+
+foreach (['add', 'update', 'delete'] as $dci_at_post_meta_action) {
+    add_filter($dci_at_post_meta_action . '_post_metadata', 'dci_at_guard_publication_post_meta', 10, 4);
+}
+
+function dci_at_sanitize_reference_year($value, $field_args, $field) {
+    if ($value === '') {
+        return '';
+    }
+
+    $year = dci_at_parse_year($value);
+    return $year ? (string) $year : get_post_meta($field->object_id, DCI_AT_POST_REFERENCE_YEAR, true);
+}
+
+/** Valida la destinazione effettiva prima che WordPress o CMB2 scrivano il contenuto. */
+add_action('load-post.php', 'dci_at_validate_admin_reference_year');
+function dci_at_validate_admin_reference_year() {
+    if (($_POST['action'] ?? '') !== 'editpost' || !is_scalar($_POST['post_ID'] ?? null)) {
+        return;
+    }
+
+    $post_id = absint($_POST['post_ID']);
+    if (get_post_type($post_id) !== 'elemento_trasparenza' || !current_user_can('edit_post', $post_id)) {
+        return;
+    }
+    check_admin_referer('update-post_' . $post_id);
+
+    $terms = get_the_terms($post_id, 'tipi_cat_amm_trasp');
+    $year = get_post_meta($post_id, DCI_AT_POST_REFERENCE_YEAR, true);
+    $box = cmb2_get_metabox('_dci_elemento_trasparenza_box_sezione_post');
+    if ($box) {
+        $nonce = $_POST[$box->nonce()] ?? '';
+        if (is_string($nonce) && wp_verify_nonce(wp_unslash($nonce), $box->nonce())) {
+            $submitted_terms = array_filter(array_map(static function ($slug) {
+                return is_string($slug) ? get_term_by('slug', wp_unslash($slug), 'tipi_cat_amm_trasp') : false;
+            }, (array) ($_POST['_dci_elemento_trasparenza_tipo_cat_amm_trasp'] ?? [])));
+            $terms = $submitted_terms ?: $terms;
+            $year = $_POST[DCI_AT_POST_REFERENCE_YEAR] ?? '';
+        }
+    }
+
+    $context = dci_at_contextual_get_posted_context($post_id, 'elemento_trasparenza');
+    if (!is_wp_error($context) && $context['mode'] === 'standard'
+        && dci_at_contextual_user_can_assign_existing_terms()
+        && dci_at_contextual_standard_term_is_available($context['term']->term_id)) {
+        $terms = [$context['term']];
+    }
+
+    if (dci_at_terms_require_reference_year($terms) && !dci_at_parse_year($year)) {
+        wp_die(esc_html(dci_at_reference_year_required_message()), '', ['response' => 422, 'back_link' => true]);
+    }
+}
+
+add_action('edit_form_after_title', 'dci_at_show_missing_reference_year', 19);
+function dci_at_show_missing_reference_year($post) {
+    if ($post->post_type !== 'elemento_trasparenza' || $post->post_status !== 'publish'
+        || dci_at_parse_year(get_post_meta($post->ID, DCI_AT_POST_REFERENCE_YEAR, true))
+        || !dci_at_terms_require_reference_year(get_the_terms($post->ID, 'tipi_cat_amm_trasp'))) {
+        return;
+    }
+    printf(
+        '<div class="notice notice-warning inline"><p>%s <a href="#%s">%s</a></p></div>',
+        esc_html__('Questo elemento è già pubblicato e non ha un anno di riferimento. Compilalo prima di salvare le modifiche.', 'design_comuni_italia'),
+        esc_attr(DCI_AT_POST_REFERENCE_YEAR),
+        esc_html__('Vai all’anno di riferimento', 'design_comuni_italia')
+    );
+}
+
+/** Copre le nuove assegnazioni inviate tramite il campo tassonomico nativo di WordPress. */
+add_filter('wp_insert_post_empty_content', 'dci_at_check_native_reference_year_assignment', 10, 2);
+function dci_at_check_native_reference_year_assignment($empty, $post_data) {
+    $selected = $post_data['tax_input']['tipi_cat_amm_trasp'] ?? [];
+    if ($empty || ($post_data['post_type'] ?? '') !== 'elemento_trasparenza' || !$selected) {
+        return $empty;
+    }
+
+    $post_id = (int) ($post_data['ID'] ?? 0);
+    $year = $post_data['meta_input'][DCI_AT_POST_REFERENCE_YEAR] ?? get_post_meta($post_id, DCI_AT_POST_REFERENCE_YEAR, true);
+    if (dci_at_parse_year($year)) {
+        return false;
+    }
+
+    $current = $post_id ? wp_get_post_terms($post_id, 'tipi_cat_amm_trasp', ['fields' => 'ids']) : [];
+    foreach (array_diff(wp_parse_id_list($selected), is_wp_error($current) ? [] : $current) as $term_id) {
+        if (dci_at_section_flag(get_term($term_id, 'tipi_cat_amm_trasp'), DCI_AT_SECTION_REFERENCE_YEAR)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -386,6 +508,7 @@ function dci_add_transparency_multipost_page() {
  * @return void
  */
 function dci_render_transparency_multipost_page() {
+    $can_manage_exception = dci_at_can_manage_post_exception();
     ?>
     <div class="wrap">
         <h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
@@ -393,7 +516,7 @@ function dci_render_transparency_multipost_page() {
 
         <h2><?php _e('Opzioni di Inserimento Multiplo', 'design_comuni_italia'); ?></h2>
 
-        <form method="post" enctype="multipart/form-data">
+        <form id="dci-multipost-form" method="post" enctype="multipart/form-data">
             <?php wp_nonce_field('dci_multipost_transparency_action', 'dci_multipost_transparency_nonce'); ?>
 
             <table class="form-table">
@@ -443,6 +566,19 @@ function dci_render_transparency_multipost_page() {
                             <p class="description"><?php _e('Spunta per impostare "Apri direttamente il file " per tutti i nuovi elementi.', 'design_comuni_italia'); ?></p>
                         </td>
                     </tr>
+                    <tr>
+                        <th scope="row"><label for="dci_default_reference_year"><?php esc_html_e('Anno di riferimento', 'design_comuni_italia'); ?></label></th>
+                        <td>
+                            <input type="number" id="dci_default_reference_year" name="dci_default_reference_year" min="1000" max="9999" step="1">
+                            <p class="description"><?php esc_html_e('Si applica a tutti i nuovi elementi. È obbligatorio nelle categorie organizzate per anno di riferimento.', 'design_comuni_italia'); ?></p>
+                        </td>
+                    </tr>
+                    <?php if ($can_manage_exception) { ?>
+                        <tr>
+                            <th scope="row"><label for="dci_default_keep_public"><?php esc_html_e('Mantieni visibile oltre i cinque anni', 'design_comuni_italia'); ?></label></th>
+                            <td><input type="checkbox" id="dci_default_keep_public" name="dci_default_keep_public" value="1"></td>
+                        </tr>
+                    <?php } ?>
                 </tbody>
             </table>
 
@@ -452,6 +588,12 @@ function dci_render_transparency_multipost_page() {
         <?php
         // Processa il form quando viene inviato
         if ( isset( $_POST['submit'] ) && check_admin_referer('dci_multipost_transparency_action', 'dci_multipost_transparency_nonce') ) {
+            $reference_input  = $_POST['dci_default_reference_year'] ?? '';
+            $reference_year   = dci_at_parse_year($reference_input);
+            $publication_meta = $reference_year ? [DCI_AT_POST_REFERENCE_YEAR => $reference_year] : [];
+            if ($can_manage_exception && ($_POST['dci_default_keep_public'] ?? '') === '1') {
+                $publication_meta[DCI_AT_POST_KEEP] = 'on';
+            }
             $default_category = isset( $_POST['dci_default_category'] ) ? absint( $_POST['dci_default_category'] ) : 0;
             $open_new_tab     = isset( $_POST['dci_default_open_new_tab'] ) ? "on" : 0;
             $open_direct_tab  = isset( $_POST['dci_default_open_direct'] ) ?"on" : 0;
@@ -463,7 +605,13 @@ function dci_render_transparency_multipost_page() {
                 && !is_wp_error($default_category_term)
                 && !in_array($default_category, $excluded_term_ids, true);
 
-            if (!$category_is_allowed) {
+            if (!$reference_year && dci_at_section_flag($default_category_term, DCI_AT_SECTION_REFERENCE_YEAR)) {
+                echo '<div class="notice notice-error is-dismissible"><p>' . esc_html(dci_at_reference_year_required_message()) . '</p></div>';
+            } elseif ($reference_input !== '' && !$reference_year) {
+                echo '<div class="notice notice-error is-dismissible"><p>'
+                    . esc_html__('Inserisci un anno di riferimento a quattro cifre oppure lascia il campo vuoto.', 'design_comuni_italia')
+                    . '</p></div>';
+            } elseif (!$category_is_allowed) {
                 echo '<div class="notice notice-error is-dismissible"><p>'
                     . esc_html__('La categoria selezionata non consente l’inserimento di Elementi Trasparenza.', 'design_comuni_italia')
                     . '</p></div>';
@@ -512,9 +660,10 @@ function dci_render_transparency_multipost_page() {
                                         'post_title'    => $new_post_title,
                                         'post_status'   => 'publish', // o 'draft' se vuoi revisionare
                                         'post_type'     => 'elemento_trasparenza',
+                                        'meta_input'    => $publication_meta,
                                     );
 
-                                    $post_id = wp_insert_post( $post_data );
+                                    $post_id = wp_insert_post( $post_data, true );
 
                                     if ( ! is_wp_error( $post_id ) ) {
                                         // Assegna la categoria
@@ -523,19 +672,6 @@ function dci_render_transparency_multipost_page() {
                                         update_post_meta( $post_id, '_dci_elemento_trasparenza_file', array( $attachment_id ) );
                                         update_post_meta( $post_id, '_dci_elemento_trasparenza_open_in_new_tab', $open_new_tab );
 
-                                        $cmb_extra->add_field(array(
-                                            'id'            => $prefix . 'ordinamento',
-                                            'name'          => __('Ordinamento', 'design_comuni_italia'),
-                                            'desc'          => __('Inserisci un valore numerico per l\'ordinamento', 'design_comuni_italia'),
-                                            'type'          => 'text',
-                                            'attributes'    => array(
-                                                'type' => 'number',
-                                                'min'  => 0,
-                                                'step' => 1,
-                                            ),
-                                        ));
-
-                                        
                                         update_post_meta( $post_id, '_dci_elemento_trasparenza_open_direct', $open_direct_tab ); 
 
                                         $uploaded_count++;
@@ -796,8 +932,7 @@ if (!function_exists('dci_elemento_trasparenza_get_excluded_term_ids_for_new_ite
                 $visible !== '1' ||
                 $term_url !== '' ||
                 $user_cannot_see_term ||
-                $is_automatic_political_section ||
-                in_array($term->name, $hidden_names, true)
+                (($is_automatic_political_section || in_array($term->name, $hidden_names, true)) && dci_at_is_mapped_section($term))
             ) {
                 $excluded_ids[] = (int) $term->term_id;
             }
@@ -1042,7 +1177,7 @@ if (!function_exists('dci_elemento_trasparenza_get_informational_terms')) {
             if ($automatic_internal_sections && (
                 in_array((string) $term->slug, $internal_political_section_slugs, true)
                 || in_array($normalized_term_name, $internal_political_section_slugs, true)
-            )) {
+            ) && dci_at_is_mapped_section($term)) {
                 $informational_terms[(int) $term->term_id] = array(
                     'type'        => 'political-office',
                     'description' => __('Questa sezione è alimentata automaticamente dalle persone inserite nel relativo ufficio politico.', 'design_comuni_italia'),
@@ -1063,7 +1198,7 @@ if (!function_exists('dci_elemento_trasparenza_get_informational_terms')) {
                 continue;
             }
 
-            if (isset($custom_terms[$term->name])) {
+            if (isset($custom_terms[$term->name]) && dci_at_is_mapped_section($term)) {
                 $custom_term = $custom_terms[$term->name];
                 $informational_terms[(int) $term->term_id] = array(
                     'type'        => 'custom',
@@ -1208,6 +1343,16 @@ function dci_add_elemento_trasparenza_metaboxes()
             ),
         ) );
 
+    $cmb_sezione->add_field(array(
+        'id'              => DCI_AT_POST_REFERENCE_YEAR,
+        'name'            => __('Anno di riferimento', 'design_comuni_italia'),
+        'desc'            => __('Obbligatorio se la categoria è organizzata per anno di riferimento.', 'design_comuni_italia'),
+        'type'            => 'text_small',
+        'attributes'      => array('type' => 'number', 'min' => '1000', 'max' => '9999', 'step' => '1'),
+        'sanitization_cb' => 'dci_at_sanitize_reference_year',
+        'default'         => '',
+    ));
+
         $cmb_corpo = new_cmb2_box(array(
         'id'            => $prefix . 'box_corpo',
         'title'         => __('Corpo', 'design_comuni_italia'),
@@ -1328,6 +1473,13 @@ function dci_add_elemento_trasparenza_metaboxes()
         'desc'          => __('Evidenzia questo elemento negli elenchi dell’Amministrazione Trasparente.', 'design_comuni_italia'),
         'type'          => 'checkbox',
     ));
+    if (dci_at_can_manage_post_exception()) {
+        $cmb_extra->add_field(array(
+            'id'   => DCI_AT_POST_KEEP,
+            'name' => __('Mantieni visibile oltre i cinque anni', 'design_comuni_italia'),
+            'type' => 'checkbox',
+        ));
+    }
 
     $cmb_post_collegati = new_cmb2_box(array(
         'id'            => $prefix . 'box_postcollegati',
@@ -1413,6 +1565,7 @@ function dci_elemento_trasparenza_admin_script()
         $term_direct_counts = array();
         $term_children = array();
         $term_states = array();
+        $reference_year_slugs = array();
         $informational_terms = dci_elemento_trasparenza_get_informational_terms();
         $informational_term_ids = array_keys($informational_terms);
         $excluded_term_ids = array_values(array_diff(
@@ -1429,6 +1582,9 @@ function dci_elemento_trasparenza_admin_script()
             foreach ($transparency_terms as $transparency_term) {
                 $description = trim(wp_strip_all_tags($transparency_term->description));
                 $term_id = (int) $transparency_term->term_id;
+                if (dci_at_section_flag($transparency_term, DCI_AT_SECTION_REFERENCE_YEAR)) {
+                    $reference_year_slugs[] = $transparency_term->slug;
+                }
 
                 if (isset($informational_terms[$term_id])) {
                     $term_state = $informational_terms[$term_id];
@@ -1494,6 +1650,9 @@ function dci_elemento_trasparenza_admin_script()
                 'termCounts'       => $term_counts,
                 'termStates'       => $term_states,
                 'categoryLocked'   => $category_locked,
+                'referenceYearSlugs' => $reference_year_slugs,
+                'assignedReferenceYearRequired' => $editing_post_id && dci_at_terms_require_reference_year(get_the_terms($editing_post_id, 'tipi_cat_amm_trasp')),
+                'referenceYearMessage' => dci_at_reference_year_required_message(),
                 'automaticInternalSections' => dci_trasparenza_internal_custom_sections_enabled(),
             )
         );
@@ -1513,7 +1672,16 @@ function dci_elemento_trasparenza_admin_script()
 function dci_enqueue_multipost_transparency_scripts($hook_suffix) {
     // Il $hook_suffix per le pagine di sottomenu è tipicamente 'post_type_page_YOUR_PAGE_SLUG'
     if ( 'elemento_trasparenza_page_dci_transparency_multipost_page' === $hook_suffix ) {
-        wp_enqueue_script('multipost-transparency-validation-script', get_template_directory_uri() . '/inc/admin-js/elemento_trasparenza.js', array('jquery'), null, true);
+        $path = '/inc/admin-js/elemento_trasparenza.js';
+        $terms = get_terms([
+            'taxonomy' => 'tipi_cat_amm_trasp', 'hide_empty' => false, 'fields' => 'ids',
+            'meta_key' => DCI_AT_SECTION_REFERENCE_YEAR, 'meta_value' => '1',
+        ]);
+        wp_enqueue_script('multipost-transparency-validation-script', get_template_directory_uri() . $path, ['jquery'], filemtime(get_template_directory() . $path), true);
+        wp_localize_script('multipost-transparency-validation-script', 'dciElementoTrasparenzaUi', [
+            'referenceYearTermIds' => is_wp_error($terms) ? [] : array_map('strval', $terms),
+            'referenceYearMessage' => dci_at_reference_year_required_message(),
+        ]);
     }
 }
 

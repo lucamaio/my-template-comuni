@@ -86,7 +86,8 @@ add_filter('posts_where', 'dci_titolare_incarico_visibility_where', 10, 2);
 function dci_titolare_incarico_visibility_where($where, $query)
 {
     // La ricerca globale comprende più tipi di contenuto: limita solo i titolari.
-    if ($query->get('dci_at_global_search') && !dci_user_can_view_trasparenza_archive()) {
+    if ($query->get('dci_at_global_search') && !dci_user_can_view_trasparenza_archive()
+        && !array_key_exists('titolare_incarico', (array) $query->get('dci_at_search_custom_exceptions'))) {
         global $wpdb;
         $where .= " AND ({$wpdb->posts}.post_type <> 'titolare_incarico' OR NOT "
             . dci_titolare_incarico_archive_sql() . ')';

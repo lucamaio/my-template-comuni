@@ -12,10 +12,12 @@ if ($paged < 2) {
     );
 }
 $selected_year = isset($_GET['filter_year']) ? intval($_GET['filter_year']) : 0;
+$section = get_queried_object();
+$organize_by_year = dci_at_section_flag($section, DCI_AT_SECTION_REFERENCE_YEAR);
+$show_all_publications = dci_at_section_flag($section, DCI_AT_SECTION_KEEP);
 // Storico: pubblicazione anteriore alla soglia e cessazione da oltre tre anni.
 $public_start_year = (int) wp_date('Y') - 3;
-$can_view_archive = function_exists('dci_user_can_view_trasparenza_archive')
-    && dci_user_can_view_trasparenza_archive();
+$can_view_archive = !$show_all_publications && dci_user_can_view_trasparenza_archive();
 $archive_paged = isset($_GET['titolari_archive_page']) ? max(1, absint($_GET['titolari_archive_page'])) : 1;
 $allowed_order_types = array('data_desc', 'data_asc', 'alfabetico_asc', 'alfabetico_desc');
 $order_type = isset($_GET['order_type']) ? sanitize_key($_GET['order_type']) : 'data_desc';
@@ -24,14 +26,15 @@ if (!in_array($order_type, $allowed_order_types, true)) {
 }
 
 // Anni disponibili
-$years_visibility = $can_view_archive ? '' : ' AND NOT ' . dci_titolare_incarico_archive_sql();
+$years_visibility = ($can_view_archive || $show_all_publications) ? '' : ' AND NOT ' . dci_titolare_incarico_archive_sql();
 $years = $wpdb->get_col("
-    SELECT DISTINCT YEAR(post_date)
+    SELECT DISTINCT YEAR(post_date) AS publication_year
     FROM {$wpdb->posts}
     WHERE post_type = 'titolare_incarico'
       AND post_status = 'publish'
+      AND post_password = ''
       {$years_visibility}
-    ORDER BY post_date DESC
+    ORDER BY publication_year DESC
 ");
 
 
@@ -39,7 +42,10 @@ $years = $wpdb->get_col("
 $args = array(
     'post_type'       => 'titolare_incarico',
     'post_status'     => 'publish',
-    'dci_titolari_visibility' => 'public',
+    'has_password'    => false,
+    'dci_titolari_visibility' => $show_all_publications ? 'all' : 'public',
+    'dci_at_publications' => 'all',
+    'dci_at_sort_year' => $organize_by_year,
     'posts_per_page'  => $max_posts,
     'orderby'         => array(
         'date' => 'DESC',
@@ -103,7 +109,7 @@ if ($can_view_archive) {
     </div>
 
     <div class="incarichi-filtro-form__field">
-    <label for="filter-year" class="form-label">Anno</label>
+    <label for="filter-year" class="form-label"><?php echo esc_html($organize_by_year ? __('Anno di riferimento', 'design_comuni_italia') : __('Anno', 'design_comuni_italia')); ?></label>
     <select id="filter-year" name="filter_year" class="form-select">
         <option value="0" <?php selected($selected_year, 0); ?>>Tutti gli anni</option>
         <?php foreach ($years as $y) : ?>
@@ -162,10 +168,15 @@ if (function_exists('dci_render_trasparenza_not_applicable_notice')) {
 </p>
 
 <?php if ($the_query->have_posts()){
+    $previous_year = null;
     while ($the_query->have_posts()){
         $the_query->the_post();
+        if ($organize_by_year) {
+            dci_at_open_year_group(get_post(), $previous_year);
+        }
         get_template_part('template-parts/amministrazione-trasparente/titolare_incarico/card');
     }
+    dci_at_close_year_group($previous_year);
     wp_reset_postdata();?>
         <div class="row my-4">
         <nav class="pagination-wrapper justify-content-center col-12" aria-label="Navigazione pagine">
@@ -204,10 +215,15 @@ if (function_exists('dci_render_trasparenza_not_applicable_notice')) {
     );
     ?>
 
-    <?php while ($archive_query->have_posts()) {
+    <?php $previous_year = null;
+    while ($archive_query->have_posts()) {
         $archive_query->the_post();
+        if ($organize_by_year) {
+            dci_at_open_year_group(get_post(), $previous_year);
+        }
         get_template_part('template-parts/amministrazione-trasparente/titolare_incarico/card');
     }
+    dci_at_close_year_group($previous_year);
     wp_reset_postdata(); ?>
 
     <div class="row my-4">

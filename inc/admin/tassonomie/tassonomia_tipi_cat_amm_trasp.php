@@ -12,6 +12,11 @@ function dci_register_taxonomy_tipi_cat_amm_trasp() {
 	$labels = array(
 		'name'              => _x( 'Categorie Trasparenza', 'taxonomy general name', 'design_comuni_italia' ),
 		'singular_name'     => _x( 'Categoria Trasparenza', 'taxonomy singular name', 'design_comuni_italia' ),
+		'search_items'      => __( 'Cerca categorie', 'design_comuni_italia' ),
+		'add_new_item'      => __( 'Aggiungi categoria', 'design_comuni_italia' ),
+		'edit_item'         => __( 'Modifica categoria', 'design_comuni_italia' ),
+		'parent_item'       => __( 'Categoria superiore', 'design_comuni_italia' ),
+		'back_to_items'     => __( 'Torna alle Categorie Trasparenza', 'design_comuni_italia' ),
 	);
 
 	$args = array(
@@ -33,6 +38,18 @@ function dci_register_taxonomy_tipi_cat_amm_trasp() {
 	register_taxonomy( 'tipi_cat_amm_trasp', array( 'elemento_trasparenza' ), $args );
 }
 
+add_filter( 'term_updated_messages', 'dci_at_term_admin_messages' );
+function dci_at_term_admin_messages( $messages ) {
+	$messages['tipi_cat_amm_trasp'] = [
+		1 => __( 'Categoria aggiunta.', 'design_comuni_italia' ),
+		2 => __( 'Categoria eliminata.', 'design_comuni_italia' ),
+		3 => __( 'Categoria aggiornata.', 'design_comuni_italia' ),
+		4 => __( 'Impossibile aggiungere la categoria.', 'design_comuni_italia' ),
+		5 => __( 'Impossibile aggiornare la categoria.', 'design_comuni_italia' ),
+		6 => __( 'Categorie selezionate eliminate.', 'design_comuni_italia' ),
+	];
+	return $messages;
+}
 
 
 
@@ -60,224 +77,154 @@ if ( ! function_exists( 'dci_get_trasparenza_not_applicable_message' ) ) {
 	}
 }
 
-function dci_get_role_boxes_html( $selected_roles = [] ) {
-	global $wp_roles;
+add_action( 'admin_enqueue_scripts', 'dci_at_enqueue_term_admin_assets' );
+function dci_at_enqueue_term_admin_assets() {
+	$screen = get_current_screen();
+	if ( ! $screen || 'tipi_cat_amm_trasp' !== $screen->taxonomy || ! in_array( $screen->base, [ 'edit-tags', 'term' ], true ) ) {
+		return;
+	}
 
-	$all_roles = $wp_roles->roles;
-	$available_roles = array_diff( array_keys( $all_roles ), $selected_roles );
+	$directory = get_template_directory();
+	$url = get_template_directory_uri();
+	$style = '/inc/admin-css/trasparenza-categorie.css';
+	$script = '/inc/admin-js/trasparenza-categorie.js';
 
-	ob_start();
-	?>
-	<style>
-		.dci-dual-select {
-			display: flex;
-			gap: 20px;
-			margin-top: 10px;
-		}
-		.dci-dual-select select {
-			width: 200px;
-			height: 150px;
-		}
-	</style>
-	<div class="form-field term-excluded_roles-wrap">
-		<label><?php _e( 'Ruoli da escludere', 'design_comuni_italia' ); ?></label>
-		<div class="dci-dual-select">
-			<div>
-				<strong><?php _e( 'Disponibili', 'design_comuni_italia' ); ?></strong><br />
-				<select id="roles-available" multiple>
-					<?php foreach ( $available_roles as $key ): ?>
-						<option value="<?php echo esc_attr( $key ); ?>">
-							<?php echo esc_html( translate_user_role( $all_roles[ $key ]['name'] ) ); ?>
-						</option>
-					<?php endforeach; ?>
-				</select>
-			</div>
-
-			<div>
-				<strong><?php _e( 'Esclusi', 'design_comuni_italia' ); ?></strong><br />
-				<select name="excluded_roles[]" id="roles-selected" multiple>
-					<?php foreach ( $selected_roles as $key ): ?>
-						<option value="<?php echo esc_attr( $key ); ?>">
-							<?php echo esc_html( translate_user_role( $all_roles[ $key ]['name'] ) ); ?>
-						</option>
-					<?php endforeach; ?>
-				</select>
-			</div>
-		</div>
-		<p class="description"><?php _e( 'Trascina i ruoli che NON devono vedere questa categoria.', 'design_comuni_italia' ); ?></p>
-	</div>
-	<script>
-		document.addEventListener('DOMContentLoaded', () => {
-			const available = document.getElementById('roles-available');
-			const selected = document.getElementById('roles-selected');
-
-			function moveSelected(from, to) {
-				Array.from(from.selectedOptions).forEach(opt => {
-					to.appendChild(opt);
-				});
-			}
-
-			available.ondblclick = () => moveSelected(available, selected);
-			selected.ondblclick = () => moveSelected(selected, available);
-		});
-	</script>
-	<?php
-	return ob_get_clean();
+	wp_enqueue_style( 'dci-at-term-admin', $url . $style, [ 'dashicons' ], filemtime( $directory . $style ) );
+	wp_enqueue_script( 'dci-at-term-admin', $url . $script, [ 'jquery' ], filemtime( $directory . $script ), true );
+	wp_localize_script( 'dci-at-term-admin', 'dciAtTermAdmin', [
+		'taxonomy'      => $screen->taxonomy,
+		'notifications' => __( 'Notifiche Categorie Trasparenza', 'design_comuni_italia' ),
+		'dismiss'       => __( 'Chiudi notifica', 'design_comuni_italia' ),
+		'success'       => __( 'Operazione completata', 'design_comuni_italia' ),
+		'info'          => __( 'Informazione', 'design_comuni_italia' ),
+		'warning'       => __( 'Attenzione', 'design_comuni_italia' ),
+		'error'         => __( 'Errore', 'design_comuni_italia' ),
+		'added'         => __( 'Categoria aggiunta.', 'design_comuni_italia' ),
+		'deleted'       => __( 'Categoria eliminata.', 'design_comuni_italia' ),
+		'updated'       => __( 'Categoria aggiornata.', 'design_comuni_italia' ),
+		'failed'        => __( 'Non è stato possibile completare l’operazione. Riprova.', 'design_comuni_italia' ),
+	] );
 }
 
 function dci_tassonomia_add_fields() {
-	?>
-	<input type="hidden" name="dci_tipi_cat_amm_trasp_meta_form" value="1" />
-	<div class="form-field">
-		<?php echo dci_get_role_boxes_html(); ?>
-	</div>
-
-	<div id="url-wrapper">
-		<div class="form-field"><label><?php _e('URL personalizzato', 'design_comuni_italia'); ?></label><input name="term_url" type="url" placeholder="https://..." /></div>
-		<div class="form-field"><label><input type="checkbox" name="open_new_window" value="1" /> <?php _e('Apri in nuova finestra', 'design_comuni_italia'); ?></label></div>
-	</div>
-
-	<div class="form-field"><label><?php _e('Ordinamento', 'design_comuni_italia'); ?></label><input type="number" name="ordinamento" value="0" /></div>
-	<div class="form-field">
-		<label for="dci-normativa"><?php esc_html_e( 'Normativa', 'design_comuni_italia' ); ?></label>
-		<textarea id="dci-normativa" name="normativa" rows="5" class="large-text"></textarea>
-		<p class="description">
-			<?php esc_html_e( 'Riferimenti normativi che regolano la sezione. Il valore può essere aggiornato anche dalla pagina Aspetto > Ricarica Trasparenza.', 'design_comuni_italia' ); ?>
-		</p>
-	</div>
-	<div class="form-field"><label><input type="checkbox" name="visualizza_elemento" value="1" checked /> <?php _e('Visualizza elemento', 'design_comuni_italia'); ?></label></div>
-	<div class="form-field">
-		<label>
-			<input type="checkbox" name="obbligo_non_applicabile" value="1" />
-			<?php esc_html_e( 'Obbligo di pubblicazione non applicabile', 'design_comuni_italia' ); ?>
-		</label>
-		<p class="description">
-			<?php esc_html_e( 'Mostra un avviso pubblico sopra il contenuto di questa sezione, senza nascondere eventuali informazioni già pubblicate.', 'design_comuni_italia' ); ?>
-		</p>
-	</div>
-	<div class="form-field">
-		<label for="messaggio-obbligo-non-applicabile">
-			<?php esc_html_e( 'Messaggio personalizzato', 'design_comuni_italia' ); ?>
-		</label>
-		<textarea
-			id="messaggio-obbligo-non-applicabile"
-			name="messaggio_obbligo_non_applicabile"
-			rows="4"
-			placeholder="<?php echo esc_attr( dci_get_trasparenza_not_applicable_default_message() ); ?>"
-		></textarea>
-		<p class="description">
-			<?php esc_html_e( 'Facoltativo. Se lasciato vuoto verrà utilizzato il messaggio predefinito previsto da ANAC.', 'design_comuni_italia' ); ?>
-		</p>
-	</div>
-
-	<script>
-	document.addEventListener('DOMContentLoaded', function() {
-		const parentSelect = document.getElementById('parent');
-		const urlWrapper = document.getElementById('url-wrapper');
-
-		function toggleUrlFields() {
-			const isTopLevel = parentSelect && parentSelect.value === '0';
-			urlWrapper.style.display = isTopLevel ? 'none' : 'block';
-		}
-
-		parentSelect?.addEventListener('change', toggleUrlFields);
-		toggleUrlFields();
-	});
-	</script>
-	<?php
+	dci_at_render_term_settings();
 }
 
 function dci_tassonomia_edit_fields( $term ) {
-	$excluded_roles = get_term_meta( $term->term_id, 'excluded_roles', true );
-	$excluded_roles = is_array( $excluded_roles ) ? $excluded_roles : [];
-	$not_applicable_message = (string) get_term_meta( $term->term_id, 'messaggio_obbligo_non_applicabile', true );
-	$normativa = (string) get_term_meta( $term->term_id, 'normativa', true );
 	?>
-	<tr class="form-field">
-		<th scope="row"><?php _e('Ruoli da escludere', 'design_comuni_italia'); ?></th>
-		<td>
-			<input type="hidden" name="dci_tipi_cat_amm_trasp_meta_form" value="1" />
-			<?php echo dci_get_role_boxes_html($excluded_roles); ?>
-		</td>
+	<tr class="dci-at-term-settings-row">
+		<td colspan="2"><?php dci_at_render_term_settings( $term ); ?></td>
 	</tr>
+	<?php
+}
 
-	<tbody id="url-wrapper-edit">
-		<tr class="form-field">
-			<th><?php _e('URL', 'design_comuni_italia'); ?></th>
-			<td><input type="url" name="term_url" value="<?php echo esc_attr(get_term_meta($term->term_id, 'term_url', true)); ?>" /></td>
-		</tr>
-		<tr class="form-field">
-			<th><?php _e('Nuova finestra', 'design_comuni_italia'); ?></th>
-			<td><label><input type="checkbox" name="open_new_window" value="1" <?php checked(get_term_meta($term->term_id, 'open_new_window', true), '1'); ?> /> <?php _e('Apri in nuova finestra', 'design_comuni_italia'); ?></label></td>
-		</tr>
-	</tbody>
+add_action( 'tipi_cat_amm_trasp_term_edit_form_top', 'dci_at_render_term_edit_header' );
+function dci_at_render_term_edit_header() {
+	$url = add_query_arg(
+		[ 'taxonomy' => 'tipi_cat_amm_trasp', 'post_type' => 'elemento_trasparenza' ],
+		admin_url( 'edit-tags.php' )
+	);
+	?>
+	<div class="dci-at-term-edit-header">
+		<a class="button dci-at-term-back-button" href="<?php echo esc_url( $url ); ?>">
+			<span class="dci-at-term-back-button__icon" aria-hidden="true"></span>
+			<?php esc_html_e( 'Torna alle Categorie Trasparenza', 'design_comuni_italia' ); ?>
+		</a>
+		<h2><?php esc_html_e( 'Dati della categoria', 'design_comuni_italia' ); ?></h2>
+	</div>
+	<?php
+}
 
-	<tr class="form-field"><th><?php _e('Ordinamento', 'design_comuni_italia'); ?></th><td><input name="ordinamento" type="number" value="<?php echo esc_attr(get_term_meta($term->term_id, 'ordinamento', true)); ?>" /></td></tr>
-	<tr class="form-field">
-		<th scope="row">
-			<label for="dci-normativa"><?php esc_html_e( 'Normativa', 'design_comuni_italia' ); ?></label>
-		</th>
-		<td>
-			<textarea id="dci-normativa" name="normativa" rows="6" class="large-text"><?php echo esc_textarea( $normativa ); ?></textarea>
-			<p class="description">
-				<?php esc_html_e( 'Riferimenti normativi che regolano la sezione. La ricarica dedicata aggiorna questo valore dal catalogo 2026.', 'design_comuni_italia' ); ?>
-			</p>
-		</td>
-	</tr>
-	<tr class="form-field"><th><?php _e('Visualizza', 'design_comuni_italia'); ?></th><td><label><input name="visualizza_elemento" type="checkbox" value="1" <?php checked(get_term_meta($term->term_id, 'visualizza_elemento', true), '1'); ?> /> <?php _e('Visualizza elemento', 'design_comuni_italia'); ?></label></td></tr>
-	<tr class="form-field">
-		<th scope="row">
-			<?php esc_html_e( 'Obbligo non applicabile', 'design_comuni_italia' ); ?>
-		</th>
-		<td>
-			<label>
-				<input
-					name="obbligo_non_applicabile"
-					type="checkbox"
-					value="1"
-					<?php checked( get_term_meta( $term->term_id, 'obbligo_non_applicabile', true ), '1' ); ?>
-				/>
-				<?php esc_html_e( 'Mostra l’avviso nella pagina pubblica di questa sezione', 'design_comuni_italia' ); ?>
+function dci_at_render_term_settings( $term = null ) {
+	$meta = static function ( $key, $default = '' ) use ( $term ) {
+		return $term ? get_term_meta( $term->term_id, $key, true ) : $default;
+	};
+	$roles = wp_roles()->roles;
+	$excluded_roles = $meta( 'excluded_roles', [] );
+	$excluded_roles = is_array( $excluded_roles ) ? $excluded_roles : [];
+	$publication_fields = dci_trasparenza_publication_term_fields();
+	?>
+	<input type="hidden" name="dci_tipi_cat_amm_trasp_meta_form" value="1" />
+	<div class="dci-at-term-settings">
+		<fieldset class="dci-at-term-panel">
+			<legend><?php esc_html_e( 'Pubblicazione', 'design_comuni_italia' ); ?></legend>
+			<label class="dci-at-term-check">
+				<input type="checkbox" name="visualizza_elemento" value="1" <?php checked( $meta( 'visualizza_elemento', '1' ), '1' ); ?> />
+				<span><?php esc_html_e( 'Mostra la sezione nel portale', 'design_comuni_italia' ); ?></span>
 			</label>
-			<p class="description">
-				<?php esc_html_e( 'L’avviso non nasconde né elimina gli eventuali contenuti già pubblicati.', 'design_comuni_italia' ); ?>
-			</p>
-		</td>
-	</tr>
-	<tr class="form-field">
-		<th scope="row">
-			<label for="messaggio-obbligo-non-applicabile">
-				<?php esc_html_e( 'Messaggio personalizzato', 'design_comuni_italia' ); ?>
+			<label class="dci-at-term-check">
+				<input type="checkbox" name="<?php echo esc_attr( DCI_AT_SECTION_KEEP ); ?>" value="1" aria-labelledby="dci-at-keep-label" aria-describedby="dci-at-keep-help" <?php checked( $meta( DCI_AT_SECTION_KEEP ), '1' ); ?> />
+				<span>
+					<span id="dci-at-keep-label"><?php echo esc_html( $publication_fields[ DCI_AT_SECTION_KEEP ] ); ?></span>
+					<small id="dci-at-keep-help"><?php esc_html_e( 'Estende la visibilità degli elementi pubblicati in questa sezione.', 'design_comuni_italia' ); ?></small>
+				</span>
 			</label>
-		</th>
-		<td>
-			<textarea
-				id="messaggio-obbligo-non-applicabile"
-				name="messaggio_obbligo_non_applicabile"
-				rows="4"
-				class="large-text"
-				placeholder="<?php echo esc_attr( dci_get_trasparenza_not_applicable_default_message() ); ?>"
-			><?php echo esc_textarea( $not_applicable_message ); ?></textarea>
-			<p class="description">
-				<?php esc_html_e( 'Facoltativo. Se lasciato vuoto verrà utilizzato il messaggio predefinito previsto da ANAC.', 'design_comuni_italia' ); ?>
-			</p>
-		</td>
-	</tr>
+			<label class="dci-at-term-check">
+				<input type="checkbox" name="<?php echo esc_attr( DCI_AT_SECTION_REFERENCE_YEAR ); ?>" value="1" aria-labelledby="dci-at-year-label" aria-describedby="dci-at-year-help" <?php checked( $meta( DCI_AT_SECTION_REFERENCE_YEAR ), '1' ); ?> />
+				<span>
+					<span id="dci-at-year-label"><?php echo esc_html( $publication_fields[ DCI_AT_SECTION_REFERENCE_YEAR ] ); ?></span>
+					<small id="dci-at-year-help"><?php esc_html_e( 'Per gli elementi senza anno di riferimento viene usato l’anno di pubblicazione.', 'design_comuni_italia' ); ?></small>
+				</span>
+			</label>
+		</fieldset>
 
-	<script>
-	document.addEventListener('DOMContentLoaded', function() {
-		const parentSelect = document.querySelector('select[name="parent"]');
-		const urlWrapper = document.getElementById('url-wrapper-edit');
+		<fieldset class="dci-at-term-panel">
+			<legend><?php esc_html_e( 'Ordine e collegamento', 'design_comuni_italia' ); ?></legend>
+			<div class="dci-at-term-field dci-at-term-order">
+				<label for="dci-at-order"><?php esc_html_e( 'Ordinamento', 'design_comuni_italia' ); ?></label>
+				<input id="dci-at-order" name="ordinamento" type="number" value="<?php echo esc_attr( $meta( 'ordinamento', '0' ) ); ?>" aria-describedby="dci-at-order-help" />
+				<p id="dci-at-order-help"><?php esc_html_e( 'Determina la posizione della categoria nella mappa.', 'design_comuni_italia' ); ?></p>
+			</div>
+			<div data-dci-at-child-link>
+				<div class="dci-at-term-field">
+					<label for="dci-at-term-url"><?php esc_html_e( 'URL personalizzato', 'design_comuni_italia' ); ?></label>
+					<input id="dci-at-term-url" name="term_url" type="url" placeholder="https://…" value="<?php echo esc_attr( $meta( 'term_url' ) ); ?>" aria-describedby="dci-at-url-help" />
+					<p id="dci-at-url-help"><?php esc_html_e( 'Facoltativo. Porta chi visita la sottosezione all’indirizzo indicato.', 'design_comuni_italia' ); ?></p>
+				</div>
+				<label class="dci-at-term-check">
+					<input type="checkbox" name="open_new_window" value="1" <?php checked( $meta( 'open_new_window' ), '1' ); ?> />
+					<span><?php esc_html_e( 'Apri in nuova finestra', 'design_comuni_italia' ); ?></span>
+				</label>
+			</div>
+		</fieldset>
 
-		function toggleUrlFields() {
-			const isTopLevel = parentSelect && parentSelect.value === '0';
-			urlWrapper.style.display = isTopLevel ? 'none' : '';
-		}
+		<fieldset class="dci-at-term-panel">
+			<legend><?php esc_html_e( 'Normativa e avviso pubblico', 'design_comuni_italia' ); ?></legend>
+			<div class="dci-at-term-field">
+				<label for="dci-normativa"><?php esc_html_e( 'Riferimenti normativi', 'design_comuni_italia' ); ?></label>
+				<textarea id="dci-normativa" name="normativa" rows="4" aria-describedby="dci-at-normativa-help"><?php echo esc_textarea( $meta( 'normativa' ) ); ?></textarea>
+				<p id="dci-at-normativa-help"><?php esc_html_e( 'Puoi aggiornare i riferimenti anche da Aspetto → Ricarica Trasparenza.', 'design_comuni_italia' ); ?></p>
+			</div>
+			<label class="dci-at-term-check">
+				<input type="checkbox" name="obbligo_non_applicabile" value="1" aria-controls="dci-at-not-applicable-message" aria-labelledby="dci-at-not-applicable-label" aria-describedby="dci-at-not-applicable-help" <?php checked( $meta( 'obbligo_non_applicabile' ), '1' ); ?> />
+				<span>
+					<span id="dci-at-not-applicable-label"><?php esc_html_e( 'Obbligo di pubblicazione non applicabile', 'design_comuni_italia' ); ?></span>
+					<small id="dci-at-not-applicable-help"><?php esc_html_e( 'Mostra un avviso nella pagina pubblica e lascia consultabili i contenuti già pubblicati.', 'design_comuni_italia' ); ?></small>
+				</span>
+			</label>
+			<div id="dci-at-not-applicable-message" class="dci-at-term-field">
+				<label for="messaggio-obbligo-non-applicabile"><?php esc_html_e( 'Messaggio personalizzato', 'design_comuni_italia' ); ?></label>
+				<textarea id="messaggio-obbligo-non-applicabile" name="messaggio_obbligo_non_applicabile" rows="3" aria-describedby="dci-at-message-help" placeholder="<?php echo esc_attr( dci_get_trasparenza_not_applicable_default_message() ); ?>"><?php echo esc_textarea( $meta( 'messaggio_obbligo_non_applicabile' ) ); ?></textarea>
+				<p id="dci-at-message-help"><?php esc_html_e( 'Lascia vuoto per usare il messaggio predefinito.', 'design_comuni_italia' ); ?></p>
+			</div>
+		</fieldset>
 
-		parentSelect?.addEventListener('change', toggleUrlFields);
-		toggleUrlFields();
-	});
-	</script>
+		<fieldset class="dci-at-term-panel">
+			<legend><?php esc_html_e( 'Ruoli esclusi', 'design_comuni_italia' ); ?></legend>
+			<p class="dci-at-term-help"><?php esc_html_e( 'Seleziona i ruoli da escludere per questa categoria.', 'design_comuni_italia' ); ?></p>
+			<div class="dci-at-term-roles">
+				<?php foreach ( $roles as $key => $role ) { ?>
+					<label class="dci-at-term-check">
+						<input type="checkbox" name="excluded_roles[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $excluded_roles, true ) ); ?> />
+						<span><?php echo esc_html( translate_user_role( $role['name'] ) ); ?></span>
+					</label>
+				<?php } ?>
+			</div>
+			<?php foreach ( array_diff( $excluded_roles, array_keys( $roles ) ) as $key ) { ?>
+				<input type="hidden" name="excluded_roles[]" value="<?php echo esc_attr( $key ); ?>" />
+			<?php } ?>
+		</fieldset>
+	</div>
 	<?php
 }
 
@@ -287,11 +234,19 @@ function dci_tassonomia_edit_fields( $term ) {
  */
 add_action( 'created_tipi_cat_amm_trasp', 'dci_save_term_meta', 10, 2 );
 add_action( 'edited_tipi_cat_amm_trasp',  'dci_save_term_meta', 10, 2 );
+function dci_trasparenza_publication_term_fields() {
+	return [
+		DCI_AT_SECTION_KEEP           => __( 'Mostra anche gli elementi oltre i cinque anni', 'design_comuni_italia' ),
+		DCI_AT_SECTION_REFERENCE_YEAR => __( 'Organizza per anno di riferimento', 'design_comuni_italia' ),
+	];
+}
+
 function dci_save_term_meta( $term_id ) {
 	if (
 		empty( $_POST ) ||
 		! isset( $_POST['dci_tipi_cat_amm_trasp_meta_form'] ) ||
-		'1' !== sanitize_text_field( wp_unslash( $_POST['dci_tipi_cat_amm_trasp_meta_form'] ) )
+		'1' !== $_POST['dci_tipi_cat_amm_trasp_meta_form'] ||
+		! current_user_can( 'edit_term', $term_id )
 	) {
 		return;
 	}
@@ -301,6 +256,9 @@ function dci_save_term_meta( $term_id ) {
 	update_term_meta( $term_id, 'term_url', isset( $_POST['term_url'] ) ? esc_url_raw( $_POST['term_url'] ) : '' );
 	update_term_meta( $term_id, 'open_new_window', isset( $_POST['open_new_window'] ) ? '1' : '0' );
 	update_term_meta( $term_id, 'obbligo_non_applicabile', isset( $_POST['obbligo_non_applicabile'] ) ? '1' : '0' );
+	foreach ( dci_trasparenza_publication_term_fields() as $key => $label ) {
+		update_term_meta( $term_id, $key, ( $_POST[$key] ?? '' ) === '1' ? '1' : '0' );
+	}
 
 	$normativa = isset( $_POST['normativa'] )
 		? sanitize_textarea_field( wp_unslash( $_POST['normativa'] ) )
@@ -337,13 +295,17 @@ function dci_save_term_meta( $term_id ) {
 add_filter('manage_edit-tipi_cat_amm_trasp_columns', 'dci_custom_column_order');
 function dci_custom_column_order($columns) {
     $new_columns = [];
+    $labels = [
+        'name' => __('Categoria', 'design_comuni_italia'),
+        'description' => __('Descrizione', 'design_comuni_italia'),
+        'posts' => __('Elementi', 'design_comuni_italia'),
+    ];
 
     foreach ($columns as $key => $label) {
-        $new_columns[$key] = $label;
+        $new_columns[$key] = $labels[$key] ?? $label;
         if ($key === 'name') {
-            $new_columns['ordinamento'] = __('Ordinamento', 'design_comuni_italia');
-            $new_columns['visualizza_item'] = __('Visualizza', 'design_comuni_italia');
-            $new_columns['obbligo_non_applicabile'] = __('Non applicabile', 'design_comuni_italia');
+            $new_columns['ordinamento'] = __('Ordine', 'design_comuni_italia');
+            $new_columns['visualizza_item'] = __('Pubblicazione', 'design_comuni_italia');
             $new_columns['term_url'] = __('URL', 'design_comuni_italia');
         }
     }
@@ -358,18 +320,27 @@ function dci_show_custom_columns( $out, $column, $term_id ) {
 			$val = get_term_meta( $term_id, 'ordinamento', true );
 			return $val !== '' ? esc_html( $val ) : '&mdash;';
 		case 'visualizza_item':
-			$show = get_term_meta( $term_id, 'visualizza_elemento', true );
-			$show = ( $show === '' ) ? '1' : $show;
-			return $show === '1' ? __( 'Sì', 'design_comuni_italia' ) : __( 'No', 'design_comuni_italia' );
-		case 'obbligo_non_applicabile':
-			$not_applicable = get_term_meta( $term_id, 'obbligo_non_applicabile', true );
-			return '1' === $not_applicable ? __( 'Sì', 'design_comuni_italia' ) : '&mdash;';
+			$visible = in_array( get_term_meta( $term_id, 'visualizza_elemento', true ), [ '', '1' ], true );
+			$labels = [
+				'obbligo_non_applicabile'     => __( 'Obbligo non applicabile', 'design_comuni_italia' ),
+				DCI_AT_SECTION_KEEP           => __( 'Oltre cinque anni', 'design_comuni_italia' ),
+				DCI_AT_SECTION_REFERENCE_YEAR => __( 'Per anno di riferimento', 'design_comuni_italia' ),
+			];
+			$badges = '<span class="dci-at-term-badge ' . ( $visible ? 'is-visible' : 'is-unlisted' ) . '">'
+				. esc_html( $visible ? __( 'Visibile', 'design_comuni_italia' ) : __( 'Nascosta', 'design_comuni_italia' ) ) . '</span>';
+			foreach ( $labels as $key => $label ) {
+				if ( '1' === get_term_meta( $term_id, $key, true ) ) {
+					$badges .= '<span class="dci-at-term-badge">' . esc_html( $label ) . '</span>';
+				}
+			}
+			return '<div class="dci-at-term-badges">' . $badges . '</div>';
 		case 'term_url':
 			$term_url = get_term_meta( $term_id, 'term_url', true );
 			$open_new_window = get_term_meta( $term_id, 'open_new_window', true );
 			if ( $term_url ) {
-				$target = $open_new_window ? ' target="_blank"' : '';
-				return '<a href="' . esc_url( $term_url ) . '"' . $target . '>' . esc_html( $term_url ) . '</a>';
+				$target = $open_new_window ? ' target="_blank" rel="noopener"' : '';
+				$label = wp_parse_url( $term_url, PHP_URL_HOST ) ?: __( 'Apri collegamento', 'design_comuni_italia' );
+				return '<a class="dci-at-term-url" href="' . esc_url( $term_url ) . '" title="' . esc_attr( $term_url ) . '"' . $target . '>' . esc_html( $label ) . '</a>';
 			}
 			return '&mdash;';
 	}
@@ -685,125 +656,90 @@ function dci_handle_reset_empty_tipi_cat_amm_trasp_terms() {
  */
 add_action( 'all_admin_notices', 'dci_render_tipi_cat_amm_trasp_admin_filters' );
 function dci_render_tipi_cat_amm_trasp_admin_filters() {
-	global $pagenow;
-
-	if ( 'edit-tags.php' !== $pagenow ) {
+	$screen = get_current_screen();
+	if ( ! $screen || 'edit-tags' !== $screen->base || 'tipi_cat_amm_trasp' !== $screen->taxonomy ) {
 		return;
 	}
 
-	$taxonomy = isset( $_GET['taxonomy'] ) ? sanitize_key( $_GET['taxonomy'] ) : '';
-	if ( 'tipi_cat_amm_trasp' !== $taxonomy ) {
-		return;
+	$base_url = add_query_arg(
+		[ 'taxonomy' => $screen->taxonomy, 'post_type' => 'elemento_trasparenza' ],
+		admin_url( 'edit-tags.php' )
+	);
+	$stats = dci_get_tipi_cat_amm_trasp_admin_stats();
+	$can_reset = dci_current_user_can_reset_empty_tipi_cat_amm_trasp_terms();
+	if ( $can_reset && isset( $_GET['dci_empty_terms_reset'] ) ) {
+		$transient = 'dci_reset_empty_tipi_cat_amm_trasp_terms_' . get_current_user_id();
+		$result = get_transient( $transient );
+		delete_transient( $transient );
+		if ( is_array( $result ) ) {
+			$type = $result['failed'] ? ( $result['deleted'] ? 'warning' : 'error' ) : ( $result['deleted'] ? 'success' : 'info' );
+			?>
+			<div class="notice notice-<?php echo esc_attr( $type ); ?>" data-dci-at-feedback>
+				<p><?php
+					/* translators: 1: deleted categories, 2: categories with content, 3: failed deletions. */
+					echo esc_html( sprintf(
+						__( 'Pulizia delle categorie vuote. Eliminate: %1$d. Mantenute perché contengono elementi: %2$d. Errori: %3$d.', 'design_comuni_italia' ),
+						(int) $result['deleted'],
+						(int) $result['skipped'],
+						(int) $result['failed']
+					) );
+				?></p>
+			</div>
+			<?php
+		}
 	}
 
-	$post_type          = isset( $_GET['post_type'] ) ? sanitize_key( $_GET['post_type'] ) : 'elemento_trasparenza';
-	$filter_visualizza  = isset( $_GET['filter_visualizza'] ) ? sanitize_text_field( wp_unslash( $_GET['filter_visualizza'] ) ) : '';
-	$filter_url         = isset( $_GET['filter_url'] ) ? sanitize_text_field( wp_unslash( $_GET['filter_url'] ) ) : '';
-	$filter_duplicates  = isset( $_GET['filter_duplicates'] ) ? sanitize_text_field( wp_unslash( $_GET['filter_duplicates'] ) ) : '';
-	$filter_extra       = isset( $_GET['filter_extra'] ) ? sanitize_text_field( wp_unslash( $_GET['filter_extra'] ) ) : '';
-	$reset_url          = add_query_arg(
-		[
-			'taxonomy'  => 'tipi_cat_amm_trasp',
-			'post_type' => $post_type,
-		],
-		admin_url( 'edit-tags.php' )
-	);
-	$stats        = dci_get_tipi_cat_amm_trasp_admin_stats();
-	$reset_notice = false;
-
-	if ( dci_current_user_can_reset_empty_tipi_cat_amm_trasp_terms() && isset( $_GET['dci_empty_terms_reset'] ) ) {
-		$reset_notice = get_transient( 'dci_reset_empty_tipi_cat_amm_trasp_terms_' . get_current_user_id() );
-		delete_transient( 'dci_reset_empty_tipi_cat_amm_trasp_terms_' . get_current_user_id() );
+	$filters = [
+		[ __( 'Tutte le categorie', 'design_comuni_italia' ), 'category', $stats['total'], [] ],
+		[ __( 'Visibili', 'design_comuni_italia' ), 'visibility', $stats['visible'], [ 'filter_visualizza' => '1' ] ],
+		[ __( 'Nascoste', 'design_comuni_italia' ), 'hidden', $stats['hidden'], [ 'filter_visualizza' => '0' ] ],
+		[ __( 'Con collegamento', 'design_comuni_italia' ), 'admin-links', $stats['with_url'], [ 'filter_url' => '1' ] ],
+		[ __( 'Possibili duplicati', 'design_comuni_italia' ), 'admin-page', count( $stats['duplicate_ids'] ), [ 'filter_duplicates' => '1' ] ],
+	];
+	if ( 1 === get_current_user_id() ) {
+		$filters[] = [ __( 'Voci extra', 'design_comuni_italia' ), 'plus-alt2', count( $stats['extra_ids'] ), [ 'filter_extra' => '1' ] ];
 	}
 
-	$duplicate_url = add_query_arg(
-		[
-			'taxonomy'          => 'tipi_cat_amm_trasp',
-			'post_type'         => $post_type,
-			'filter_duplicates' => '1',
-		],
-		admin_url( 'edit-tags.php' )
-	);
-	$visible_url = add_query_arg(
-		[
-			'taxonomy'          => 'tipi_cat_amm_trasp',
-			'post_type'         => $post_type,
-			'filter_visualizza' => '1',
-		],
-		admin_url( 'edit-tags.php' )
-	);
-	$hidden_url = add_query_arg(
-		[
-			'taxonomy'          => 'tipi_cat_amm_trasp',
-			'post_type'         => $post_type,
-			'filter_visualizza' => '0',
-		],
-		admin_url( 'edit-tags.php' )
-	);
-	$with_url_url = add_query_arg(
-		[
-			'taxonomy'  => 'tipi_cat_amm_trasp',
-			'post_type' => $post_type,
-			'filter_url' => '1',
-		],
-		admin_url( 'edit-tags.php' )
-	);
-	$extra_url = add_query_arg(
-		[
-			'taxonomy'     => 'tipi_cat_amm_trasp',
-			'post_type'    => $post_type,
-			'filter_extra' => '1',
-		],
-		admin_url( 'edit-tags.php' )
-	);
+	$filter_keys = [ 'filter_visualizza', 'filter_url', 'filter_duplicates', 'filter_extra' ];
+	$active_filters = [];
+	foreach ( $filter_keys as $key ) {
+		$value = isset( $_GET[$key] ) && is_string( $_GET[$key] ) ? sanitize_text_field( wp_unslash( $_GET[$key] ) ) : '';
+		if ( '' !== $value ) {
+			$active_filters[$key] = $value;
+		}
+	}
 	?>
-	<?php if ( is_array( $reset_notice ) ) { ?>
-		<div class="notice notice-success is-dismissible">
-			<p>
-				<?php
-				echo esc_html(
-					sprintf(
-						__( 'Reset categorie vuote completato: %1$d eliminate, %2$d mantenute perche contengono elementi, %3$d non eliminate per errore.', 'design_comuni_italia' ),
-						(int) $reset_notice['deleted'],
-						(int) $reset_notice['skipped'],
-						(int) $reset_notice['failed']
-					)
-				);
-				?>
-			</p>
-		</div>
-	<?php } ?>
-	<div class="notice notice-info" style="padding:12px 16px;">
-		<div style="display:flex; gap:10px; flex-wrap:wrap;">
-			<a class="button <?php echo '' === $filter_visualizza && '' === $filter_url && '' === $filter_duplicates && '' === $filter_extra ? 'button-primary' : 'button-secondary'; ?>" href="<?php echo esc_url( $reset_url ); ?>"><?php echo esc_html( sprintf( 'Totali: %d', $stats['total'] ) ); ?></a>
-			<a class="button <?php echo '1' === $filter_visualizza ? 'button-primary' : 'button-secondary'; ?>" href="<?php echo esc_url( $visible_url ); ?>" <?php echo '1' === $filter_visualizza ? 'aria-current="page"' : ''; ?>><?php echo esc_html( sprintf( 'Visibili: %d', $stats['visible'] ) ); ?></a>
-			<a class="button <?php echo '0' === $filter_visualizza ? 'button-primary' : 'button-secondary'; ?>" href="<?php echo esc_url( $hidden_url ); ?>" <?php echo '0' === $filter_visualizza ? 'aria-current="page"' : ''; ?>><?php echo esc_html( sprintf( 'Nascoste: %d', $stats['hidden'] ) ); ?></a>
-			<a class="button <?php echo '1' === $filter_url ? 'button-primary' : 'button-secondary'; ?>" href="<?php echo esc_url( $with_url_url ); ?>" <?php echo '1' === $filter_url ? 'aria-current="page"' : ''; ?>><?php echo esc_html( sprintf( 'Con URL: %d', $stats['with_url'] ) ); ?></a>
-			<a class="button <?php echo '1' === $filter_duplicates ? 'button-primary' : 'button-secondary'; ?>" href="<?php echo esc_url( $duplicate_url ); ?>" <?php echo '1' === $filter_duplicates ? 'aria-current="page"' : ''; ?>><?php echo esc_html( sprintf( 'Duplicati potenziali: %d', count( $stats['duplicate_ids'] ) ) ); ?></a>
-			<?php if ( 1 === (int) get_current_user_id() ) { ?>
-				<a class="button <?php echo '1' === $filter_extra ? 'button-primary' : 'button-secondary'; ?>" href="<?php echo esc_url( $extra_url ); ?>"><?php echo esc_html( sprintf( 'Voci extra: %d', count( $stats['extra_ids'] ) ) ); ?></a>
+	<section id="dci-at-term-toolbar" class="dci-at-term-toolbar" aria-labelledby="dci-at-term-toolbar-title">
+		<h2 id="dci-at-term-toolbar-title"><?php esc_html_e( 'Filtra le categorie', 'design_comuni_italia' ); ?></h2>
+		<nav class="dci-at-term-filters" aria-labelledby="dci-at-term-toolbar-title">
+			<?php foreach ( $filters as [ $label, $icon, $count, $args ] ) { ?>
+				<a class="dci-at-term-filter" href="<?php echo esc_url( add_query_arg( $args, $base_url ) ); ?>" <?php if ( $args === $active_filters ) { ?>aria-current="page"<?php } ?>>
+					<span class="dashicons dashicons-<?php echo esc_attr( $icon ); ?>" aria-hidden="true"></span>
+					<span class="dci-at-term-filter__label"><?php echo esc_html( $label ); ?></span>
+					<strong><?php echo esc_html( number_format_i18n( $count ) ); ?></strong>
+				</a>
 			<?php } ?>
-		</div>
+		</nav>
 
-		<?php if ( dci_current_user_can_reset_empty_tipi_cat_amm_trasp_terms() ) { ?>
-			<hr style="margin:12px 0;" />
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0;">
-				<input type="hidden" name="action" value="dci_reset_empty_tipi_cat_amm_trasp_terms" />
-				<input type="hidden" name="post_type" value="<?php echo esc_attr( $post_type ); ?>" />
-				<?php wp_nonce_field( 'dci_reset_empty_tipi_cat_amm_trasp_terms' ); ?>
-				<button
-					type="submit"
-					class="button button-secondary"
-					onclick="return confirm('<?php echo esc_js( __( 'Confermi il reset? Verranno eliminate solo le categorie senza elementi associati, mentre quelle con contenuti o sotto-categorie con contenuti saranno mantenute.', 'design_comuni_italia' ) ); ?>');"
-				>
-					<?php esc_html_e( 'Reset categorie vuote', 'design_comuni_italia' ); ?>
-				</button>
-				<span class="description">
-					<?php esc_html_e( 'Visibile solo all\'amministratore con ID 1. Non elimina categorie che contengono elementi, anche nei livelli figli.', 'design_comuni_italia' ); ?>
-				</span>
-			</form>
+		<?php if ( $can_reset ) { ?>
+			<details class="dci-at-term-maintenance">
+				<summary><?php esc_html_e( 'Manutenzione delle categorie', 'design_comuni_italia' ); ?></summary>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="dci_reset_empty_tipi_cat_amm_trasp_terms" />
+					<input type="hidden" name="post_type" value="elemento_trasparenza" />
+					<?php wp_nonce_field( 'dci_reset_empty_tipi_cat_amm_trasp_terms' ); ?>
+					<p class="description"><?php esc_html_e( 'Elimina solo le categorie prive di elementi anche nelle loro sottocategorie.', 'design_comuni_italia' ); ?></p>
+					<button
+						type="submit"
+						class="button dci-at-term-danger"
+						onclick="return confirm('<?php echo esc_js( __( 'Confermi l’eliminazione delle categorie vuote?', 'design_comuni_italia' ) ); ?>');"
+					>
+						<?php esc_html_e( 'Elimina categorie vuote', 'design_comuni_italia' ); ?>
+					</button>
+				</form>
+			</details>
 		<?php } ?>
-	</div>
+	</section>
 	<?php
 }
 
@@ -959,4 +895,3 @@ function dci_hide_invisible_or_restricted_terms( $clauses, $taxonomies, $args ) 
 
 	return $clauses;
 }
-?> 

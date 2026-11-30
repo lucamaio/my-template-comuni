@@ -16,10 +16,11 @@ $current_oggetto               = isset($_GET['oggetto']) ? sanitize_text_field($
 $current_cig                   = isset($_GET['cig']) ? sanitize_text_field($_GET['cig']) : '';
 $current_procedura_contraente  = isset($_GET['procedura_contraente']) ? sanitize_text_field($_GET['procedura_contraente']) : '';
 $current_stato                 = isset($_GET['stato']) ? sanitize_text_field($_GET['stato']) : '';
-$current_anno                  = isset($_GET['anno']) ? intval($_GET['anno']) : '';
-$public_start_year             = (int) wp_date('Y') - 5;
-$can_view_archive              = function_exists('dci_user_can_view_trasparenza_archive')
-    && dci_user_can_view_trasparenza_archive();
+$current_anno                  = dci_at_parse_year($_GET['anno'] ?? '');
+$public_start_year             = dci_at_public_start_year();
+$section_args                  = dci_at_custom_section_query_args();
+$organize_by_year              = $section_args['dci_at_sort_year'];
+$can_view_archive              = !$section_args['dci_at_section_keeps_all'] && dci_user_can_view_trasparenza_archive();
 $archive_paged                 = isset($_GET['bandi_archive_page']) ? max(1, absint($_GET['bandi_archive_page'])) : 1;
 $allowed_order_types           = array('data_desc', 'data_asc', 'alfabetico_asc', 'alfabetico_desc');
 $order_type                    = isset($_GET['order_type']) ? sanitize_key($_GET['order_type']) : 'data_desc';
@@ -75,13 +76,7 @@ $args = array(
     ),
     'paged'              => $paged,
     's'               => $main_search_query, // Per la ricerca generica su titolo/contenuto
-    'date_query'      => array(
-        array(
-            'after' => array('year' => $public_start_year),
-            'inclusive' => true,
-        ),
-    ),
-);
+) + $section_args;
 
 if ($order_type === 'alfabetico_asc' || $order_type === 'alfabetico_desc') {
     $order_direction = $order_type === 'alfabetico_desc' ? 'DESC' : 'ASC';
@@ -128,7 +123,9 @@ if ( ! empty( $current_procedura_contraente ) ) {
 }
 
 // Filtro per Anno
-if ( ! empty( $current_anno ) ) {
+if ($organize_by_year) {
+    $args['dci_at_year'] = $current_anno;
+} elseif ($current_anno) {
     $start_of_year = strtotime("{$current_anno}-01-01 00:00:00");
     $end_of_year = strtotime("{$current_anno}-12-31 23:59:59");
 
@@ -181,12 +178,7 @@ $archive_query = null;
 if ($can_view_archive) {
     $archive_args = $args;
     $archive_args['paged'] = $archive_paged;
-    $archive_args['date_query'] = array(
-        array(
-            'before' => array('year' => $public_start_year - 1),
-            'inclusive' => true,
-        ),
-    );
+    $archive_args['dci_at_publications'] = 'archive';
     $archive_query = new WP_Query($archive_args);
 }
 $prefix = "_dci_bando_";
@@ -287,12 +279,27 @@ $prefix = "_dci_bando_";
                 </select>
             </div>
             <div class="col-md-6 col-lg-4">
-                <label for="anno" class="form-label visually-hidden"><?php _e('Anno', 'design_comuni_italia'); ?></label>
+                <?php $year_label = $organize_by_year ? __('Anno di riferimento', 'design_comuni_italia') : __('Anno', 'design_comuni_italia'); ?>
+                <label for="anno" class="form-label visually-hidden"><?php echo esc_html($year_label); ?></label>
                 <select class="form-select" id="anno" name="anno">
-                    <option value=""><?php _e('Anno', 'design_comuni_italia'); ?></option>
+                    <option value=""><?php echo esc_html($year_label); ?></option>
                     <?php
-                    $years = dci_get_available_years();
-                    if (!$can_view_archive) {
+                    if ($organize_by_year) {
+                        $years_args = ['post_type' => 'bando', 'meta_key' => '_dci_bando_data_inizio'] + $section_args;
+                        $years_args['dci_at_publications'] = $can_view_archive ? 'all' : 'public';
+                        $years = dci_at_query_years($years_args);
+                    } else {
+                        $years = dci_get_available_years();
+                    }
+                    if (!$organize_by_year && $section_args['dci_at_section_keeps_all']) {
+                        global $wpdb;
+                        $opening_years = $wpdb->get_col("SELECT DISTINCT YEAR(DATE_ADD('1970-01-01', INTERVAL CAST(m.meta_value AS SIGNED) SECOND))
+                            FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID
+                            WHERE p.post_type = 'bando' AND p.post_status = 'publish' AND p.post_password = ''
+                            AND m.meta_key = '_dci_bando_data_inizio' AND m.meta_value REGEXP '^[1-9][0-9]*$'");
+                        $years = array_values(array_unique(array_merge($years, array_filter($opening_years))));
+                        rsort($years, SORT_NUMERIC);
+                    } elseif (!$organize_by_year && !$can_view_archive) {
                         $years = array_values(array_filter($years, static function ($year) use ($public_start_year) {
                             return (int) $year >= $public_start_year;
                         }));
@@ -335,9 +342,14 @@ if (function_exists('dci_render_trasparenza_not_applicable_notice')) {
 </p>
 
     <?php if ($the_query->have_posts()) : ?>
-        <?php while ($the_query->have_posts()) : $the_query->the_post();
+        <?php $previous_year = null;
+        while ($the_query->have_posts()) : $the_query->the_post();
+            if ($organize_by_year) {
+                dci_at_open_year_group(get_post(), $previous_year);
+            }
             get_template_part('template-parts/bandi-di-gara/card');
         endwhile;
+        dci_at_close_year_group($previous_year);
         wp_reset_postdata();?>
         <div class="row my-4">
     <nav class="pagination-wrapper justify-content-center col-12" aria-label="Navigazione pagine">
@@ -375,9 +387,14 @@ if (function_exists('dci_render_trasparenza_not_applicable_notice')) {
         );
         ?>
 
-        <?php while ($archive_query->have_posts()) : $archive_query->the_post();
+        <?php $previous_year = null;
+        while ($archive_query->have_posts()) : $archive_query->the_post();
+            if ($organize_by_year) {
+                dci_at_open_year_group(get_post(), $previous_year);
+            }
             get_template_part('template-parts/bandi-di-gara/card');
         endwhile;
+        dci_at_close_year_group($previous_year);
         wp_reset_postdata(); ?>
 
         <div class="row my-4">

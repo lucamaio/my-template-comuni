@@ -94,6 +94,11 @@ function dci_at_bulk_move_one($post_id, $target_id) {
     if (array($target_id) === $before) {
         return 'unchanged';
     }
+    $target = get_term($target_id, 'tipi_cat_amm_trasp');
+    if (dci_at_section_flag($target, DCI_AT_SECTION_REFERENCE_YEAR)
+        && !dci_at_parse_year(get_post_meta($post_id, DCI_AT_POST_REFERENCE_YEAR, true))) {
+        return 'missing_year';
+    }
 
     $backup = array(
         'term_ids' => $before,
@@ -143,7 +148,7 @@ function dci_at_bulk_move_handle($redirect, $action, $post_ids) {
         wp_die('Non hai i permessi per spostare gli elementi.', '', array('response' => 403));
     }
     check_admin_referer('bulk-posts');
-    $redirect = remove_query_arg(array('dci_at_move_target', 'dci_at_move_confirm', 'dci_at_move_status', 'dci_at_moved', 'dci_at_unchanged', 'dci_at_skipped', 'dci_at_failed'), $redirect);
+    $redirect = remove_query_arg(array('dci_at_move_target', 'dci_at_move_confirm', 'dci_at_move_status', 'dci_at_moved', 'dci_at_unchanged', 'dci_at_skipped', 'dci_at_missing_year', 'dci_at_failed'), $redirect);
     $post_ids = array_values(array_unique(array_filter(array_map('absint', (array) $post_ids))));
     if (!$post_ids || count($post_ids) > 50) {
         return add_query_arg('dci_at_move_status', 'limit', $redirect);
@@ -173,7 +178,7 @@ function dci_at_bulk_move_handle($redirect, $action, $post_ids) {
     if (1 !== $locked) {
         return add_query_arg('dci_at_move_status', 'busy', $redirect);
     }
-    $counts = array('moved' => 0, 'unchanged' => 0, 'skipped' => 0);
+    $counts = array('moved' => 0, 'unchanged' => 0, 'skipped' => 0, 'missing_year' => 0);
     $failed = array();
     $started = microtime(true);
     $was_deferred = wp_defer_term_counting();
@@ -199,7 +204,7 @@ function dci_at_bulk_move_handle($redirect, $action, $post_ids) {
             }
             $counts[$result]++;
         }
-        $counts['skipped'] = count($post_ids) - $counts['moved'] - $counts['unchanged'] - count($failed);
+        $counts['skipped'] = count($post_ids) - $counts['moved'] - $counts['unchanged'] - $counts['missing_year'] - count($failed);
     } finally {
         try {
             wp_defer_term_counting($was_deferred);
@@ -215,6 +220,7 @@ function dci_at_bulk_move_handle($redirect, $action, $post_ids) {
         'dci_at_moved' => $counts['moved'],
         'dci_at_unchanged' => $counts['unchanged'],
         'dci_at_skipped' => $counts['skipped'],
+        'dci_at_missing_year' => $counts['missing_year'],
         'dci_at_failed' => implode(',', $failed),
     ), $redirect);
 }
@@ -237,6 +243,9 @@ function dci_at_bulk_move_notice() {
     if ('done' === $status) {
         $number = static function ($key) { return isset($_GET[$key]) && is_scalar($_GET[$key]) ? absint($_GET[$key]) : 0; };
         $message = sprintf('Spostamento concluso. Spostati: %d. Già nella destinazione: %d. Non elaborati (permessi, blocco di modifica, limite di tempo o interruzione): %d.', $number('dci_at_moved'), $number('dci_at_unchanged'), $number('dci_at_skipped'));
+        if ($missing_year = $number('dci_at_missing_year')) {
+            $message .= ' ' . sprintf(__('Elementi lasciati nella sezione originale perché manca l’anno di riferimento: %d.', 'design_comuni_italia'), $missing_year);
+        }
         if (!empty($_GET['dci_at_failed']) && is_string($_GET['dci_at_failed'])) {
             $message .= ' Operazione interrotta per errore: verifica le associazioni dell’elemento ID ' . absint($_GET['dci_at_failed']) . '. La copia delle sezioni precedenti è conservata, se il salvataggio è riuscito.';
         }

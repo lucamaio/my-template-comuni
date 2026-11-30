@@ -65,13 +65,14 @@ function dci_at_contextual_has_complex_political_workflow($resolution)
         return false;
     }
 
-    $section_name = dci_at_contextual_normalize_section_name($resolution['term']->name);
+    $term = $resolution['term'];
+    $section_name = dci_at_contextual_normalize_section_name($term->name);
 
     return in_array(
         $section_name,
         array('il-sindaco', 'giunta-comunale', 'consiglio-comunale'),
         true
-    );
+    ) && dci_at_is_mapped_section($term);
 }
 
 /**
@@ -145,7 +146,7 @@ function dci_at_contextual_resolve_section($term)
         ? dci_elemento_trasparenza_get_custom_type_terms()
         : array();
 
-    if (isset($custom_types[$term->name]) && is_array($custom_types[$term->name])) {
+    if (isset($custom_types[$term->name]) && dci_at_is_mapped_section($term)) {
         $post_type = isset($custom_types[$term->name]['post_type'])
             ? sanitize_key($custom_types[$term->name]['post_type'])
             : '';
@@ -357,11 +358,67 @@ function dci_at_contextual_get_manage_url($resolution)
         'dci_at_term' => absint($resolution['term']->term_id),
     );
 
-    if ('standard' === $resolution['mode']) {
-        $query_args['tipi_cat_amm_trasp'] = sanitize_title($resolution['term']->slug);
+    return add_query_arg($query_args, admin_url('edit.php'));
+}
+
+/** Conserva la compatibilità con i collegamenti precedenti basati sullo slug. */
+function dci_at_admin_list_term_id() {
+    if (isset($_GET['dci_at_term'])) {
+        return is_scalar($_GET['dci_at_term']) ? absint($_GET['dci_at_term']) : 0;
     }
 
-    return add_query_arg($query_args, admin_url('edit.php'));
+    $slug = $_GET['tipi_cat_amm_trasp'] ?? '';
+    $term = is_string($slug) && $slug !== '' ? get_term_by('slug', wp_unslash($slug), 'tipi_cat_amm_trasp') : null;
+    return $term instanceof WP_Term ? (int) $term->term_id : 0;
+}
+
+add_action('restrict_manage_posts', 'dci_at_render_admin_category_filter', 10, 2);
+function dci_at_render_admin_category_filter($post_type, $which) {
+    if ($post_type !== 'elemento_trasparenza' || $which !== 'top') {
+        return;
+    }
+
+    $terms = get_terms(['taxonomy' => 'tipi_cat_amm_trasp', 'hide_empty' => false, 'orderby' => 'name']);
+    if (is_wp_error($terms)) {
+        return;
+    }
+
+    $selected = dci_at_admin_list_term_id();
+    ?>
+    <label for="dci-at-list-term" class="screen-reader-text"><?php esc_html_e('Filtra per categoria Trasparenza', 'design_comuni_italia'); ?></label>
+    <select id="dci-at-list-term" name="dci_at_term">
+        <option value="0"><?php esc_html_e('Tutte le categorie Trasparenza', 'design_comuni_italia'); ?></option>
+        <?php foreach ($terms as $term) {
+            $labels = [$term->name];
+            foreach (get_ancestors($term->term_id, 'tipi_cat_amm_trasp', 'taxonomy') as $parent_id) {
+                $parent = get_term($parent_id, 'tipi_cat_amm_trasp');
+                if ($parent instanceof WP_Term) {
+                    array_unshift($labels, $parent->name);
+                }
+            }
+            ?>
+            <option value="<?php echo esc_attr($term->term_id); ?>" <?php selected($selected, $term->term_id); ?>><?php echo esc_html(implode(' › ', $labels)); ?></option>
+        <?php } ?>
+    </select>
+    <?php
+}
+
+add_action('pre_get_posts', 'dci_at_filter_admin_elements_by_category');
+function dci_at_filter_admin_elements_by_category($query) {
+    global $pagenow;
+    if (!is_admin() || $pagenow !== 'edit.php' || !$query->is_main_query() || $query->get('post_type') !== 'elemento_trasparenza') {
+        return;
+    }
+
+    $term_id = dci_at_admin_list_term_id();
+    $query->set('tipi_cat_amm_trasp', '');
+    if (!$term_id) {
+        return;
+    }
+
+    $category = ['taxonomy' => 'tipi_cat_amm_trasp', 'field' => 'term_id', 'terms' => [$term_id], 'include_children' => false];
+    $existing = $query->get('tax_query');
+    $query->set('tax_query', $existing ? ['relation' => 'AND', $existing, $category] : [$category]);
 }
 
 /**
@@ -704,6 +761,7 @@ function dci_at_contextual_render_admin_context($post)
         data-dci-at-context="1"
         data-post-type="<?php echo esc_attr($post_type); ?>"
         data-term-slug="<?php echo esc_attr($context['term']->slug); ?>"
+        data-reference-year-required="<?php echo dci_at_section_flag($context['term'], DCI_AT_SECTION_REFERENCE_YEAR) ? '1' : '0'; ?>"
         data-section-value="<?php echo esc_attr($context['section_value']); ?>"
     >
         <p>

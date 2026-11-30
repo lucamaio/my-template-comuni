@@ -1,0 +1,464 @@
+body.taxonomy-tipi_cat_amm_trasp {
+    --dci-at-term-ink: #17324d;
+    --dci-at-term-muted: #48627a;
+    --dci-at-term-accent: var(--psr-active, #245c9f);
+    --dci-at-term-border: #d5dee8;
+    --dci-at-term-surface: #f6f8fb;
+    --dci-at-term-radius: 9px;
+}
+
+.dci-at-term-toolbar,
+body.taxonomy-tipi_cat_amm_trasp #col-left .col-wrap > .form-wrap {
+    box-sizing: border-box;
+    border: 1px solid var(--dci-at-term-border);
+    border-radius: var(--dci-at-term-radius);
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(16, 36, 60, .05);
+}
+
+.dci-at-term-toolbar {
+    margin: 14px 0 18px;
+    padding: 16px;
+}
+
+.dci-at-term-toolbar h2,
+.dci-at-term-edit-header h2,
+body.taxonomy-tipi_cat_amm_trasp #col-left .form-wrap > h2 {
+    margin: 0 0 12px;
+    color: var(--dci-at-term-ink);
+    font-size: 16px;
+    font-weight: 650;
+}
+
+.dci-at-term-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
+    gap: 8px;
+}
+
+.dci-at-term-filter {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 5px 9px;
+    border: 1px solid var(--dci-at-term-border);
+    border-radius: 7px;
+    background: var(--dci-at-term-surface);
+    color: var(--dci-at-term-ink);
+    text-decoration: none;
+}
+
+.dci-at-term-filter .dashicons {
+    width: 16px;
+    height: 16px;
+    color: var(--dci-at-term-accent);
+    font-size: 16px;
+}
+
+.dci-at-term-filter strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.dci-at-term-filter:hover,
+.dci-at-term-filter[aria-current="page"] {
+    border-color: var(--dci-at-term-accent);
+    background: #e8f1fa;
+    color: var(--dci-at-term-ink);
+}
+
+.dci-at-term-filter[aria-current="page"] .dci-at-term-filter__label {
+    font-weight: 650;
+}
+
+.dci-at-term-maintenance {
+    margin-top: 13px;
+    border-top: 1px solid var(--dci-at-term-border);
+    padding-top: 10px;
+}
+
+.dci-at-term-maintenance summary {
+    width: fit-content;
+    color: var(--dci-at-term-accent);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dci-at-term-maintenance form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    margin-top: 10px;
+}
+
+.dci-at-term-maintenance form p {
+    margin: 0;
+}
+
+.dci-at-term-maintenance .button.dci-at-term-danger {
+    border-color: #d59a97;
+    background: #fff;
+    color: #a12623;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #col-container {
+    display: grid;
+    gap: 18px;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #col-container::after {
+    display: none;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #col-container > :is(#col-left, #col-right) {
+    float: none;
+    min-width: 0;
+    width: auto;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #col-container .col-wrap {
+    padding: 0;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #col-left .col-wrap > .form-wrap {
+    padding: 16px;
+}
+
+body.taxonomy-tipi_cat_amm_trasp .search-form .search-box {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+    margin: 0 0 10px;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #tag-search-input {
+    max-width: 100%;
+    margin: 0;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #addtag > .form-field {
+    margin-bottom: 12px;
+    padding: 0;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #addtag > .form-field > label,
+body.taxonomy-tipi_cat_amm_trasp #edittag .form-table th {
+    color: var(--dci-at-term-ink);
+    font-weight: 600;
+}
+
+body.taxonomy-tipi_cat_amm_trasp :is(#addtag, #edittag) :is(input[type="text"], input[type="url"], textarea, select) {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #addtag :is(input[type="text"], select) {
+    width: 100%;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #edittag {
+    max-width: 1040px;
+}
+
+body.taxonomy-tipi_cat_amm_trasp :is(#addtag, #edittag) .button-primary {
+    border-color: var(--dci-at-term-accent);
+    border-radius: 6px;
+    background: var(--dci-at-term-accent);
+}
+
+body.taxonomy-tipi_cat_amm_trasp :is(#addtag, #edittag) .button-primary:hover {
+    border-color: var(--dci-at-term-ink);
+    background: var(--dci-at-term-ink);
+}
+
+.dci-at-term-edit-header .dci-at-term-back-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    max-width: 100%;
+    margin: 6px 0 16px;
+    padding: 8px 14px;
+    border: 1px solid var(--dci-at-term-accent);
+    border-radius: 7px;
+    background: var(--dci-at-term-accent);
+    color: #fff;
+    font-weight: 650;
+    line-height: 1.35;
+    text-decoration: none;
+    white-space: normal;
+}
+
+.dci-at-term-edit-header .dci-at-term-back-button:hover,
+.dci-at-term-edit-header .dci-at-term-back-button:focus {
+    border-color: var(--dci-at-term-ink);
+    background: var(--dci-at-term-ink);
+    color: #fff;
+}
+
+.dci-at-term-edit-header .dci-at-term-back-button:focus-visible {
+    outline: 2px solid var(--dci-at-term-accent);
+    outline-offset: 2px;
+}
+
+.dci-at-term-back-button__icon {
+    display: grid;
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
+    place-items: center;
+}
+
+.dci-at-term-back-button__icon::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: rotate(45deg);
+}
+
+body.taxonomy-tipi_cat_amm_trasp #edittag .form-table {
+    margin-top: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #edittag .form-table > tbody > tr:is(.term-name-wrap, .term-slug-wrap, .term-parent-wrap, .term-description-wrap) > :is(th, td) {
+    background: #fff;
+    padding: 12px 16px;
+}
+
+body.taxonomy-tipi_cat_amm_trasp #edittag .form-table > tbody > tr.term-name-wrap > :first-child {
+    border-start-start-radius: var(--dci-at-term-radius);
+}
+
+body.taxonomy-tipi_cat_amm_trasp #edittag .form-table > tbody > tr.term-name-wrap > :last-child {
+    border-start-end-radius: var(--dci-at-term-radius);
+}
+
+body.taxonomy-tipi_cat_amm_trasp #edittag .form-table > tbody > tr.term-description-wrap > :first-child {
+    border-end-start-radius: var(--dci-at-term-radius);
+}
+
+body.taxonomy-tipi_cat_amm_trasp #edittag .form-table > tbody > tr.term-description-wrap > :last-child {
+    border-end-end-radius: var(--dci-at-term-radius);
+}
+
+body.taxonomy-tipi_cat_amm_trasp #edittag .form-table .dci-at-term-settings-row > td {
+    padding: 14px 0 0;
+}
+
+.dci-at-term-settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.dci-at-term-panel {
+    min-width: 0;
+    margin: 0;
+    padding: 10px 12px 12px;
+    border: 1px solid var(--dci-at-term-border);
+    border-radius: var(--dci-at-term-radius);
+    background: #fff;
+}
+
+.dci-at-term-panel legend {
+    display: block;
+    max-width: 100%;
+    padding: 0 6px;
+    color: var(--dci-at-term-ink);
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.dci-at-term-panel .dci-at-term-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 7px 2px;
+    color: var(--dci-at-term-ink);
+    cursor: pointer;
+}
+
+.dci-at-term-check input[type="checkbox"] {
+    flex-shrink: 0;
+    margin: 2px 0 0;
+}
+
+.dci-at-term-check span,
+.dci-at-term-check small {
+    display: block;
+}
+
+.dci-at-term-panel :is(small, p) {
+    margin: 4px 0 0;
+    color: var(--dci-at-term-muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.dci-at-term-field {
+    margin: 3px 0 9px;
+}
+
+.dci-at-term-field label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--dci-at-term-ink);
+    font-weight: 600;
+}
+
+.dci-at-term-panel .dci-at-term-field :is(input, textarea) {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.dci-at-term-panel textarea { resize: vertical; }
+
+.dci-at-term-panel .dci-at-term-order input[type="number"] {
+    width: 90px;
+}
+
+.dci-at-term-roles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+    gap: 0 8px;
+    margin-top: 4px;
+}
+
+.dci-at-term-badges {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+}
+
+.dci-at-term-badge {
+    max-width: 100%;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #e8f1fa;
+    color: #1d507b;
+    font-size: 11px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.dci-at-term-badge.is-visible { background: #e6f5eb; color: #175934; }
+.dci-at-term-badge.is-unlisted { background: #eef1f5; color: #384d60; }
+.dci-at-term-url { overflow-wrap: anywhere; }
+
+@media (min-width: 783px) {
+    body.taxonomy-tipi_cat_amm_trasp .wp-list-table.tags .column-ordinamento { width: 52px; }
+    body.taxonomy-tipi_cat_amm_trasp .wp-list-table.tags .column-visualizza_item { width: 100px; }
+    body.taxonomy-tipi_cat_amm_trasp .wp-list-table.tags .column-term_url { width: 11%; }
+    body.taxonomy-tipi_cat_amm_trasp .wp-list-table.tags .column-description { width: 16%; }
+    body.taxonomy-tipi_cat_amm_trasp .wp-list-table.tags .column-slug { width: 16%; }
+    body.taxonomy-tipi_cat_amm_trasp .wp-list-table.tags td.column-slug {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.dci-at-term-notifications {
+    position: fixed;
+    z-index: 100001;
+    inset-inline-end: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    display: grid;
+    gap: 9px;
+    width: min(395px, calc(100vw - 24px));
+    max-height: 65vh;
+    overflow: auto;
+    padding: 4px;
+}
+
+.dci-at-term-notifications[hidden],
+.dci-at-term-settings [hidden] {
+    display: none;
+}
+
+.dci-at-term-toast {
+    --dci-at-toast-accent: #245c9f;
+    --dci-at-toast-tint: #e8f1fa;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 9px;
+    padding: 12px;
+    border: 1px solid var(--dci-at-term-border);
+    border-inline-start: 4px solid var(--dci-at-toast-accent);
+    border-radius: var(--dci-at-term-radius);
+    background: #fff;
+    box-shadow: 0 2px 9px rgba(16, 36, 60, .24);
+    color: var(--dci-at-term-ink);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.dci-at-term-toast.is-success { --dci-at-toast-accent: #1f6b40; --dci-at-toast-tint: #e6f5eb; }
+.dci-at-term-toast.is-warning { --dci-at-toast-accent: #875503; --dci-at-toast-tint: #fff2d8; }
+.dci-at-term-toast.is-error { --dci-at-toast-accent: #a12623; --dci-at-toast-tint: #fbe9e7; }
+
+.dci-at-term-toast__icon {
+    display: grid;
+    width: 29px;
+    height: 29px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--dci-at-toast-tint);
+    color: var(--dci-at-toast-accent);
+    font-size: 17px;
+}
+
+.dci-at-term-toast__message {
+    margin-top: 3px;
+    overflow-wrap: anywhere;
+}
+
+.dci-at-term-toast__message p {
+    margin: 0 0 4px;
+    font-size: inherit;
+    line-height: inherit;
+}
+
+.dci-at-term-toast__message p:last-child { margin-bottom: 0; }
+
+.dci-at-term-toast__close {
+    display: grid;
+    width: 29px;
+    height: 29px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--dci-at-term-muted);
+    cursor: pointer;
+}
+
+.dci-at-term-toast__close:hover { background: var(--dci-at-term-surface); color: var(--dci-at-term-ink); }
+.dci-at-term-toast__close:focus-visible,
+.dci-at-term-filter:focus-visible,
+.dci-at-term-maintenance summary:focus-visible {
+    outline: 2px solid var(--dci-at-term-accent);
+    outline-offset: 2px;
+}
+
+@media (min-width: 1040px) {
+    body.taxonomy-tipi_cat_amm_trasp #col-container { grid-template-columns: minmax(290px, 350px) minmax(0, 1fr); }
+    body.taxonomy-tipi_cat_amm_trasp #edittag .dci-at-term-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 782px) {
+    body.taxonomy-tipi_cat_amm_trasp .search-form .search-box { float: none; justify-content: flex-start; }
+    body.taxonomy-tipi_cat_amm_trasp #edittag .form-table > tbody > tr.term-name-wrap > :last-child,
+    body.taxonomy-tipi_cat_amm_trasp #edittag .form-table > tbody > tr.term-description-wrap > :first-child { border-radius: 0; }
+}

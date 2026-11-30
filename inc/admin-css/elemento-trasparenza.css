@@ -1187,3 +1187,15 @@ body.dci-transparency-categories-open {
         grid-column: 2;
     }
 }
+.dci-at-reference-year-required input[type="number"] {
+    border-color: #245c9f;
+    background: #f2f7fc;
+}
+
+.dci-at-reference-year-required .cmb-th label::after {
+    content: " *";
+    color: #a12623;
+}
+#dci-at-list-term {
+    max-width: min(100%, 24rem);
+}

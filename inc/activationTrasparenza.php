@@ -220,6 +220,7 @@ if (!function_exists("dci_tipi_cat_amm_trasp_array")) {
         return [
             'Disposizioni generali' => [
                 "Piano triennale per la prevenzione della corruzione e della trasparenza (PTPCT)",
+                'Piano integrato di attività e organizzazione (PIAO)',
                 'Atti generali' => [  
                     // 'Normativa', // Inserire il link alla normativa di riferimento // Voce rimossa perchè non è neccessaria in quanto un collegamento da inserire in riferimento alla normativa di riferimento è già presente nella pagina "Atti generali" della sezione "Disposizioni generali"
                     'Riferimenti normativi su organizzazione e attività',
@@ -1162,6 +1163,10 @@ function dci_upsert_trasparenza_term( $term_name, $taxonomy, $parent = 0 ) {
         $term = get_term_by( 'slug', $slug, $taxonomy );
     }
 
+    if ( ! $term && 'tipi_cat_amm_trasp' === $taxonomy && 'Piano integrato di attività e organizzazione (PIAO)' === $term_name ) {
+        $term = dci_find_trasparenza_piao_term( $parent );
+    }
+
     if ( $term instanceof WP_Term ) {
         $term_id = (int) $term->term_id;
         $args    = [];
@@ -1225,6 +1230,38 @@ function dci_upsert_trasparenza_term( $term_name, $taxonomy, $parent = 0 ) {
         'term_id' => isset( $result['term_id'] ) ? (int) $result['term_id'] : 0,
         'action'  => 'inserted',
     ];
+}
+
+/** Riutilizza anche una voce PIAO abbreviata o collocata altrove nella mappa. */
+function dci_find_trasparenza_piao_term( $parent ) {
+    $terms = get_terms( [
+        'taxonomy'   => 'tipi_cat_amm_trasp',
+        'hide_empty' => false,
+        'orderby'    => 'term_id',
+        'order'      => 'ASC',
+    ] );
+
+    if ( is_wp_error( $terms ) ) {
+        return false;
+    }
+
+    $match = false;
+    foreach ( $terms as $term ) {
+        $name = sanitize_title( remove_accents( $term->name ) );
+        $name = str_replace( '-e-di-organizzazione', '-e-organizzazione', $name );
+        if ( ! in_array( $name, [ 'piao', 'p-i-a-o', 'piano-integrato-di-attivita-e-organizzazione', 'piano-integrato-di-attivita-e-organizzazione-piao' ], true ) ) {
+            continue;
+        }
+
+        if ( (int) $term->parent === (int) $parent ) {
+            return $term;
+        }
+        if ( ! $match ) {
+            $match = $term;
+        }
+    }
+
+    return $match;
 }
 
 /**

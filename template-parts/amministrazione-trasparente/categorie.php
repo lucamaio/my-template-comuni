@@ -1095,7 +1095,7 @@ window.addEventListener('pageshow', function() {
 
                                 <div class="dci-at-main-search__field">
                                     <label class="dci-at-main-search__field-label" for="dci-at-main-search-year">
-                                        Anno
+                                        <?= esc_html($at_reference_year ? __('Anno di riferimento', 'design_comuni_italia') : __('Anno', 'design_comuni_italia')); ?>
                                     </label>
                                     <select
                                         class="form-control dci-at-main-search__filter-select"
@@ -1103,10 +1103,7 @@ window.addEventListener('pageshow', function() {
                                         name="at_year"
                                     >
                                         <option value="0">Tutti gli anni</option>
-                                        <?php
-                                        $at_current_year = (int) wp_date('Y');
-                                        for ($at_year = $at_current_year; $at_year >= $at_first_searchable_year; $at_year--) {
-                                        ?>
+                                        <?php foreach ($at_search_years as $at_year) { ?>
                                             <option value="<?= esc_attr($at_year); ?>" <?= selected($at_search_year, $at_year, false); ?>>
                                                 <?= esc_html($at_year); ?>
                                             </option>
@@ -1283,18 +1280,37 @@ window.addEventListener('pageshow', function() {
                                     <?php if ($at_search_query->have_posts()) { ?>
                                         <?php
                                         $at_previous_elemento = $elemento;
+                                        $at_previous_year = null;
                                         foreach ($at_search_query->posts as $elemento) {
-                                            echo '<div class="dci-at-document-result mb-3">';
+                                            if (!dci_at_can_read_result($elemento)) {
+                                                continue;
+                                            }
+                                            if ($at_reference_year) {
+                                                dci_at_open_year_group($elemento, $at_previous_year);
+                                            }
+                                            $result_terms = null;
+                                            if (!$at_search_section && !$at_can_view_archive && $elemento->post_type === 'elemento_trasparenza'
+                                                && (int) substr($elemento->post_date, 0, 4) < $at_public_start_year
+                                                && !in_array(get_post_meta($elemento->ID, DCI_AT_POST_KEEP, true), ['1', 'on'], true)) {
+                                                $assigned_terms = get_the_terms($elemento->ID, 'tipi_cat_amm_trasp');
+                                                $result_terms = array_values(array_filter(is_array($assigned_terms) ? $assigned_terms : [], static function ($term) use ($at_exception_term_ids) {
+                                                    return in_array((int) $term->term_id, $at_exception_term_ids, true);
+                                                }));
+                                            }
+                                            echo $at_reference_year ? '<div class="dci-at-document-result">' : '<div class="dci-at-document-result mb-3">';
                                             get_template_part(
                                                 'template-parts/amministrazione-trasparente/card',
                                                 null,
                                                 [
                                                     'show_search_categories' => true,
-                                                    'section_term' => $at_search_section_terms[$elemento->ID] ?? $at_search_section_terms[$elemento->post_type] ?? null,
+                                                    'section_term' => $at_search_section_terms[$elemento->ID]
+                                                        ?? $at_search_section_terms[$elemento->post_type] ?? $at_selected_section,
+                                                    'section_terms' => $result_terms,
                                                 ]
                                             );
                                             echo '</div>';
                                         }
+                                        dci_at_close_year_group($at_previous_year);
                                         $elemento = $at_previous_elemento;
                                         ?>
 

@@ -13,31 +13,16 @@ $paged_from_get   = isset($_GET['paged']) ? max(1, intval($_GET['paged'])) : (is
 $paged_from_custom = isset($_GET['atti_page']) ? max(1, absint($_GET['atti_page'])) : 1;
 $paged = max($paged_from_query, $paged_from_page, $paged_from_get, $paged_from_custom);
 $selected_year = isset($_GET['filter_year']) ? intval($_GET['filter_year']) : 0;
-$public_start_year = (int) wp_date('Y') - 5;
-$can_view_archive = function_exists('dci_user_can_view_trasparenza_archive')
-    && dci_user_can_view_trasparenza_archive();
+$public_start_year = dci_at_public_start_year();
+$section_args = dci_at_custom_section_query_args($selected_year);
+$organize_by_year = $section_args['dci_at_sort_year'];
+$can_view_archive = !$section_args['dci_at_section_keeps_all'] && dci_user_can_view_trasparenza_archive();
 $archive_paged = isset($_GET['atti_archive_page']) ? max(1, absint($_GET['atti_archive_page'])) : 1;
 $allowed_order_types = array('data_desc', 'data_asc', 'alfabetico_asc', 'alfabetico_desc');
 $order_type = isset($_GET['order_type']) ? sanitize_key($_GET['order_type']) : 'data_desc';
 if (!in_array($order_type, $allowed_order_types, true)) {
     $order_type = 'data_desc';
 }
-
-// Anni disponibili
-$years = $wpdb->get_col("
-    SELECT DISTINCT YEAR(post_date)
-    FROM {$wpdb->posts}
-    WHERE post_type = 'atto_concessione'
-      AND post_status = 'publish'
-    ORDER BY post_date DESC
-");
-
-if (!$can_view_archive) {
-    $years = array_values(array_filter($years, static function ($year) use ($public_start_year) {
-        return (int) $year >= $public_start_year;
-    }));
-}
-
 
 $search_post_ids = array();
 if (!empty($main_search_query)) {
@@ -102,17 +87,12 @@ if (!empty($main_search_query)) {
     $args['post__in'] = $search_post_ids;
 }
 
-$args['date_query'] = [
-    'relation' => 'AND',
-    [
-        'after' => ['year' => $public_start_year],
-        'inclusive' => true,
-    ],
-];
-
-if ($selected_year > 0) {
-    $args['date_query'][] = ['year' => $selected_year];
-}
+$args += $section_args;
+$years_args = $args;
+unset($years_args['s'], $years_args['post__in'], $years_args['paged']);
+$years_args['dci_at_year'] = 0;
+$years_args['dci_at_publications'] = $can_view_archive ? 'all' : 'public';
+$years = dci_at_query_years($years_args);
 
 $the_query = new WP_Query($args);
 $archive_query = null;
@@ -120,18 +100,7 @@ $archive_query = null;
 if ($can_view_archive) {
     $archive_args = $args;
     $archive_args['paged'] = $archive_paged;
-    $archive_args['date_query'] = [
-        'relation' => 'AND',
-        [
-            'before' => ['year' => $public_start_year - 1],
-            'inclusive' => true,
-        ],
-    ];
-
-    if ($selected_year > 0) {
-        $archive_args['date_query'][] = ['year' => $selected_year];
-    }
-
+    $archive_args['dci_at_publications'] = 'archive';
     $archive_query = new WP_Query($archive_args);
 }
 
@@ -150,7 +119,7 @@ if ($can_view_archive) {
     </div>
 
     <div class="incarichi-filtro-form__field">
-    <label for="filter-year" class="form-label">Anno</label>
+    <label for="filter-year" class="form-label"><?php echo esc_html($organize_by_year ? __('Anno di riferimento', 'design_comuni_italia') : __('Anno', 'design_comuni_italia')); ?></label>
     <select id="filter-year" name="filter_year" class="form-select">
         <option value="0" <?php selected($selected_year, 0); ?>>Tutti gli anni</option>
         <?php foreach ($years as $y) : ?>
@@ -210,10 +179,13 @@ if (function_exists('dci_render_trasparenza_not_applicable_notice')) {
 
 <?php if ($the_query->have_posts()) : ?>
 
-    <?php while ($the_query->have_posts()) : $the_query->the_post(); ?>
+    <?php $previous_year = null; while ($the_query->have_posts()) : $the_query->the_post();
+        if ($organize_by_year) {
+            dci_at_open_year_group(get_post(), $previous_year);
+        } ?>
         <?php get_template_part('template-parts/amministrazione-trasparente/atto-concessione/card'); ?>
     <?php endwhile; ?>
-    <?php wp_reset_postdata(); ?>
+    <?php dci_at_close_year_group($previous_year); wp_reset_postdata(); ?>
 
  <div class="row my-4">
         <nav class="pagination-wrapper justify-content-center col-12" aria-label="Navigazione pagine">
@@ -252,10 +224,13 @@ if (function_exists('dci_render_trasparenza_not_applicable_notice')) {
     );
     ?>
 
-    <?php while ($archive_query->have_posts()) : $archive_query->the_post(); ?>
+    <?php $previous_year = null; while ($archive_query->have_posts()) : $archive_query->the_post();
+        if ($organize_by_year) {
+            dci_at_open_year_group(get_post(), $previous_year);
+        } ?>
         <?php get_template_part('template-parts/amministrazione-trasparente/atto-concessione/card'); ?>
     <?php endwhile; ?>
-    <?php wp_reset_postdata(); ?>
+    <?php dci_at_close_year_group($previous_year); wp_reset_postdata(); ?>
 
     <div class="row my-4">
         <nav class="pagination-wrapper justify-content-center col-12" aria-label="Navigazione contenuti storici">

@@ -745,77 +745,10 @@ if (!function_exists('dci_render_trasparenza_light_bg_style')) {
 
 dci_render_trasparenza_light_bg_style();
 
-// Recupera il numero di pagina corrente in modo robusto (paged/page/querystring).
-$paged = max(
-    1,
-    (int) get_query_var('paged'),
-    (int) get_query_var('page'),
-    isset($_GET['paged']) ? (int) $_GET['paged'] : 0
-);
-
-$max_posts = dci_sanitize_posts_per_page(isset($_GET['max_posts']) ? $_GET['max_posts'] : 10, 10, 50);
-$load_posts = -1;
-$query = isset($_GET['search']) ? dci_removeslashes($_GET['search']) : null;
-
-$prefix = '_dci_elemento_trasparenza_';
-
-// Gestione dell'ordinamento
-$order = isset($_GET['order_type']) ? $_GET['order_type'] : 'data_desc'; // Default è data_desc
-$current_year = (int) wp_date('Y');
-$public_start_year = $current_year - 5;
-$available_years = range($current_year, $public_start_year);
-$selected_year = isset($_GET['anno']) ? absint($_GET['anno']) : 0;
-
-if ($selected_year !== 0 && !in_array($selected_year, $available_years, true)) {
-    $selected_year = 0;
-}
-
-$can_view_trasparenza_archive = function_exists('dci_user_can_view_trasparenza_archive')
-    && dci_user_can_view_trasparenza_archive();
-
-global $wp_query;
-$the_query = $wp_query;
-
-// Il conteggio deve riflettere gli stessi elementi mostrati nell'elenco.
-$count_query_args = array(
-    'post_type' => 'elemento_trasparenza',
-    'post_status' => 'publish',
-    'posts_per_page' => 1,
-    'fields' => 'ids',
-    'no_found_rows' => false,
-    'ignore_sticky_posts' => true,
-    'tax_query' => array(
-        array(
-            'taxonomy' => 'tipi_cat_amm_trasp',
-            'field' => 'term_id',
-            'terms' => array((int) $obj->term_id),
-            'include_children' => false,
-        ),
-    ),
-);
-
-if ($query !== null && $query !== '') {
-    $count_query_args['s'] = $query;
-}
-
-if ($selected_year > 0) {
-    $count_query_args['date_query'] = array(
-        array('year' => $selected_year),
-    );
-} elseif (!$can_view_trasparenza_archive) {
-    $count_query_args['date_query'] = array(
-        array(
-            'after' => array('year' => $public_start_year),
-            'inclusive' => true,
-        ),
-    );
-}
-
-$the_query = new WP_Query($count_query_args);
-
 $siti_tematici = !empty(dci_get_option("siti_tematici", "trasparenza")) ? dci_get_option("siti_tematici", "trasparenza") : [];
 $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_custom_sections_enabled')
     && dci_trasparenza_internal_custom_sections_enabled();
+$mapped_section_name = dci_at_is_mapped_section($obj) ? $obj->name : '';
 ?>
 
 <main>
@@ -857,7 +790,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
 
     <div class="bg-grey-card dci-at-layout">
       <?php 
-          if ($obj->name == "Atti, documenti e link a BDNCP" && dci_get_option("ck_bandidigaratemplatepersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_bandidigaratemplatepersonalizzato", "Trasparenza") !== '') 
+          if ($mapped_section_name == "Atti, documenti e link a BDNCP" && dci_get_option("ck_bandidigaratemplatepersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_bandidigaratemplatepersonalizzato", "Trasparenza") !== '')
                { 
         ?>
                 <div class="container my-5">
@@ -871,7 +804,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
                 </div>
             </div>
     
-    <?php } else if ($obj->name == "Atti di concessione" && dci_get_option("ck_attidiconcessione", "Trasparenza") !== 'false' && dci_get_option("ck_attidiconcessione", "Trasparenza") !== '') { ?>
+    <?php } else if ($mapped_section_name == "Atti di concessione" && dci_get_option("ck_attidiconcessione", "Trasparenza") !== 'false' && dci_get_option("ck_attidiconcessione", "Trasparenza") !== '') { ?>
             <div class="container my-5">
                 <div class="row g-4">
                     <h2 class="visually-hidden">Esplora tutti gli Atti di Concessione</h2>
@@ -882,7 +815,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
                 </div>
             </div>
         </div>
-     <?php } else if ($obj->name == "Incarichi conferiti e autorizzati ai dipendenti"  && dci_get_option("ck_incarichieautorizzazioniaidipendenti", "Trasparenza") !== 'false' && dci_get_option("ck_incarichieautorizzazioniaidipendenti", "Trasparenza") !== '') { ?>
+     <?php } else if ($mapped_section_name == "Incarichi conferiti e autorizzati ai dipendenti"  && dci_get_option("ck_incarichieautorizzazioniaidipendenti", "Trasparenza") !== 'false' && dci_get_option("ck_incarichieautorizzazioniaidipendenti", "Trasparenza") !== '') { ?>
             <div class="container my-5">
                 <div class="row g-4">
                     <h2 class="visually-hidden">Esplora tutti gli Incarichi conferiti e autorizzati ai dipendenti</h2>
@@ -893,7 +826,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
                 </div>
             </div>
         </div>		    
-    <?php } else if ($obj->name == "Titolari di incarichi di collaborazione o consulenza" && dci_get_option("ck_titolariIncarichiCollaborazioneConsulenzaTemplatePersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_titolariIncarichiCollaborazioneConsulenzaTemplatePersonalizzato", "Trasparenza") !== '') 
+    <?php } else if ($mapped_section_name == "Titolari di incarichi di collaborazione o consulenza" && dci_get_option("ck_titolariIncarichiCollaborazioneConsulenzaTemplatePersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_titolariIncarichiCollaborazioneConsulenzaTemplatePersonalizzato", "Trasparenza") !== '')
                { 
         ?>
             <div class="container my-5">
@@ -910,7 +843,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
             </div>
         </div>
     
-   <?php } else if($obj->name === "Telefono e posta elettronica" && $internal_custom_sections_enabled ){?>
+   <?php } else if($mapped_section_name === "Telefono e posta elettronica" && $internal_custom_sections_enabled ){?>
         <div class="container my-5">
                 <div class="row g-4">
                     <h2 class="visually-hidden">Esplora i contatti del ente</h2>
@@ -921,14 +854,14 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
                 <?php get_template_part("template-parts/amministrazione-trasparente/side-bar"); ?>
             </div>
         </div>
-   <?php } else if($obj->name === "Articolazione uffici" && $internal_custom_sections_enabled){?>
+   <?php } else if($mapped_section_name === "Articolazione uffici" && $internal_custom_sections_enabled){?>
         <div class="container py-5">
             <h2 class="visually-hidden">Esplora l'articolazione degli uffici comunali</h2>
             <?php dci_render_trasparenza_not_applicable_notice($obj); ?>
             <?php get_template_part("template-parts/amministrazione-trasparente/articolazione-uffici/tutti-uffici"); ?>
         </div>
             </div>
-   <?php } else if($obj->name === "Titolari di incarichi dirigenziali amministrativi di vertice" && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== ''){?>
+   <?php } else if($mapped_section_name === "Titolari di incarichi dirigenziali amministrativi di vertice" && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== ''){?>
          <div class="container my-5">
             <div class="row g-4">
                 <h2 class="visually-hidden">Titolari di incarichi dirigenziali amministrativi di vertice </h2>
@@ -941,7 +874,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
             </div> 
         </div>
     </div>
-   <?php } else if($obj->name === "Incarichi dirigenziali a qualsiasi titolo conferiti" && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== ''){?>
+   <?php } else if($mapped_section_name === "Incarichi dirigenziali a qualsiasi titolo conferiti" && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== ''){?>
          <div class="container my-5">
             <div class="row g-4">
                 <h2 class="visually-hidden">Incarichi dirigenziali a qualsiasi titolo conferiti</h2>
@@ -954,7 +887,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
             </div> 
         </div>
     </div>
-   <?php } else if($obj->name === "Dirigenti cessati" && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== '' && dci_get_option("ck_incarichidirigenziali_cessati_automatico", "Trasparenza") !== 'false' && dci_get_option("ck_incarichidirigenziali_cessati_automatico", "Trasparenza") !== ''){?>
+   <?php } else if($mapped_section_name === "Dirigenti cessati" && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== 'false' && dci_get_option("ck_incarichidirigenzialitemplatepersonalizzato", "Trasparenza") !== '' && dci_get_option("ck_incarichidirigenziali_cessati_automatico", "Trasparenza") !== 'false' && dci_get_option("ck_incarichidirigenziali_cessati_automatico", "Trasparenza") !== ''){?>
          <div class="container my-5">
             <div class="row g-4">
                 <h2 class="visually-hidden">Dirigenti cessati</h2>
@@ -968,7 +901,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
         </div>
     </div>
    <?php } else if (
-        in_array($obj->name, array('Il Sindaco', 'Giunta Comunale', 'Consiglio Comunale'), true)
+        in_array($mapped_section_name, array('Il Sindaco', 'Giunta Comunale', 'Consiglio Comunale'), true)
         && $internal_custom_sections_enabled
         && (string) get_term_meta($obj->term_id, 'visualizza_elemento', true) !== '0'
    ) { ?>
@@ -988,33 +921,24 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
         </div>
     </div>
    <?php } else {
+        $section_args = dci_at_section_request_args($obj);
+        $available_years = dci_at_section_years($obj);
+        $selected_year = $section_args['dci_at_year'];
+        $reference_year = $section_args['dci_at_reference_year'];
+        $query = $section_args['s'];
+        $max_posts = $section_args['posts_per_page'];
+        $order = ($section_args['orderby'] === 'title' ? 'alfabetico_' : 'data_') . strtolower($section_args['order']);
+
         // Ultima modifica della sezione classica, indipendente dai filtri correnti.
-        $last_updated_query_args = array(
-            'post_type' => 'elemento_trasparenza',
-            'post_status' => 'publish',
+        $last_updated_query_args = dci_at_section_query_args($obj) + [
             'posts_per_page' => 1,
             'fields' => 'ids',
             'no_found_rows' => true,
-            'ignore_sticky_posts' => true,
             'orderby' => 'modified',
             'order' => 'DESC',
-            'tax_query' => array(
-                array(
-                    'taxonomy' => 'tipi_cat_amm_trasp',
-                    'field' => 'term_id',
-                    'terms' => array((int) $obj->term_id),
-                    'include_children' => false,
-                ),
-            ),
-        );
-
-        if (!$can_view_trasparenza_archive) {
-            $last_updated_query_args['date_query'] = array(
-                array(
-                    'after' => array('year' => $public_start_year),
-                    'inclusive' => true,
-                ),
-            );
+        ];
+        if (dci_at_section_shows_archive($last_updated_query_args)) {
+            $last_updated_query_args['dci_at_publications'] = 'all';
         }
 
         $last_updated_query = new WP_Query($last_updated_query_args);
@@ -1076,7 +1000,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
 
                             <div class="dci-at-filters">
                                 <div class="form-group mb-0 dci-at-filter">
-                                    <label for="year-select" class="dci-at-filter__label text-decoration-none">Filtra per anno</label>
+                                    <label for="year-select" class="dci-at-filter__label text-decoration-none"><?php echo esc_html($reference_year ? __('Filtra per anno di riferimento', 'design_comuni_italia') : __('Filtra per anno', 'design_comuni_italia')); ?></label>
                                     <select id="year-select" name="anno" class="form-control">
                                         <option value="0" <?php selected($selected_year, 0); ?>>Tutti gli anni disponibili</option>
                                         <?php foreach ($available_years as $available_year) { ?>
@@ -1125,7 +1049,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
                                 </span>
                             </div>
 
-                            <?php $results_count = (int) $the_query->found_posts; ?>
+                            <?php $results_count = (int) $GLOBALS['wp_query']->found_posts; ?>
                             <p id="autocomplete-label" class="dci-at-tools__count">
                                 <strong class="dci-at-tools__count-value">
                                     <?php echo esc_html(number_format_i18n($results_count)); ?>
@@ -1139,7 +1063,7 @@ $internal_custom_sections_enabled = function_exists('dci_trasparenza_internal_cu
                                         'design_comuni_italia'
                                     ));
                                     ?>
-                                    in ordine
+                                    <?php if ($reference_year) { esc_html_e('per anno di riferimento, in ordine', 'design_comuni_italia'); } else { esc_html_e('in ordine', 'design_comuni_italia'); } ?>
                                     <?php echo ($order == 'alfabetico_asc' || $order == 'alfabetico_desc') ? 'alfabetico' : 'di pubblicazione'; ?>
                                     <?php echo ($order == 'data_desc' || $order == 'alfabetico_desc') ? '(Discendente)' : '(Ascendente)'; ?>
                                 </span>

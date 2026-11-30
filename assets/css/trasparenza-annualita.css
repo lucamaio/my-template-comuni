@@ -1,0 +1,48 @@
+.dci-at-year-group {
+    --dci-at-year-accent: var(--dci-at-theme-color, #063e8a);
+    border: 1px solid #d4dfe9;
+    border-radius: .75rem;
+    background: #f5f8fb;
+}
+
+.dci-at-year-group + .dci-at-year-group {
+    margin-block-start: 1.5rem;
+}
+
+.dci-at-year-group__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem .8rem;
+    margin: 0;
+    padding: .7rem clamp(.75rem, 3vw, 1.25rem);
+    border-bottom: 1px solid #d4dfe9;
+    border-radius: .7rem .7rem 0 0;
+    background: #e9eff6;
+    color: var(--dci-at-year-accent);
+    font-size: 1rem;
+    font-weight: 650;
+    line-height: 1.3;
+}
+
+.dci-at-year-group__year {
+    padding: .18rem .65rem;
+    border-radius: .45rem;
+    background: var(--dci-at-year-accent);
+    color: #fff;
+    font-size: 1.375rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.dci-at-year-group__items {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    padding: clamp(.65rem, 2vw, 1rem);
+}
+
+.dci-at-year-group__items > * {
+    min-width: 0;
+    margin-block: 0 !important;
+}

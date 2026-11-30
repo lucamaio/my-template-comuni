@@ -155,6 +155,11 @@ function load_more(){
 	$args['has_password'] = false;
 	$args['offset'] = $post_count;
 	$args['ignore_sticky_posts'] = true;
+	if (in_array('elemento_trasparenza', $args['post_type'], true)) {
+		$args['dci_at_publications'] = 'public';
+		$args['dci_at_mixed_search'] = true;
+		$args['dci_at_search_exception_terms'] = dci_at_search_exception_term_ids();
+	}
  
 	$new_query = new WP_Query( $args );
 

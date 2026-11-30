@@ -167,7 +167,7 @@ if ($elemento->post_status === "publish") :
                 $search_section_term = $args['section_term'] ?? null;
                 $categorie = $search_section_term instanceof WP_Term
                     ? [$search_section_term]
-                    : get_the_terms($elemento->ID, 'tipi_cat_amm_trasp');
+                    : ($args['section_terms'] ?? get_the_terms($elemento->ID, 'tipi_cat_amm_trasp'));
                 if ($categorie && !is_wp_error($categorie)) {
                     $categorie_visibili = [];
 

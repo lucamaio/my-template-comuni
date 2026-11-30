@@ -607,6 +607,40 @@ jQuery( document ).ready(function() {
 
     // Gestione del campo Categoria Trasparenza (radio buttons)
     let inputCategoriaTrasparenza = jQuery('input[name^="_dci_elemento_trasparenza_tipo_cat_amm_trasp"]');
+    const yearSettings = typeof dciElementoTrasparenzaUi === 'undefined' ? {} : dciElementoTrasparenzaUi;
+    const referenceYear = document.getElementById('_dci_elemento_trasparenza_anno_di_riferimento');
+    const batchYear = document.getElementById('dci_default_reference_year');
+    const batchCategory = document.getElementById('dci_default_category');
+
+    function updateYearRequirement(input, required) {
+        input.required = required;
+        input.closest('.cmb-row, tr')?.classList.toggle('dci-at-reference-year-required', required);
+        const valid = /^[1-9][0-9]{3}$/.test(input.value);
+        input.setCustomValidity((required || input.value !== '') && !valid ? yearSettings.referenceYearMessage || '' : '');
+    }
+
+    if (referenceYear) {
+        const updateReferenceYear = () => {
+            const context = document.querySelector('[data-dci-at-context][data-post-type="elemento_trasparenza"]');
+            const selected = inputCategoriaTrasparenza.filter(':radio:checked:not(:disabled)').val();
+            const required = context ? context.dataset.referenceYearRequired === '1'
+                : selected ? (yearSettings.referenceYearSlugs || []).includes(selected)
+                    : Boolean(yearSettings.assignedReferenceYearRequired);
+            updateYearRequirement(referenceYear, required);
+        };
+        inputCategoriaTrasparenza.on('change', updateReferenceYear);
+        referenceYear.addEventListener('input', updateReferenceYear);
+        updateReferenceYear();
+    }
+
+    if (batchYear && batchCategory) {
+        const updateBatchYear = () => updateYearRequirement(
+            batchYear, (yearSettings.referenceYearTermIds || []).includes(batchCategory.value)
+        );
+        batchCategory.addEventListener('change', updateBatchYear);
+        batchYear.addEventListener('input', updateBatchYear);
+        updateBatchYear();
+    }
     inputCategoriaTrasparenza.each(function() {
         jQuery(this).click(function(){
             dci_remove_highlight_missing_field('.cmb2-id--dci-elemento-trasparenza-tipo-cat-amm-trasp');
@@ -659,8 +693,6 @@ jQuery( document ).ready(function() {
     /**
      * controllo all'invio del form (per la pagina Multi-Post)
      */
-    // Ho aggiunto un ID al form nella pagina PHP per targettarlo più facilmente: id="dci-multipost-form"
-    // Se non vuoi modificare il PHP, puoi usare: jQuery('.wrap form[method="post"]').on('submit', function(e) {
     jQuery('#dci-multipost-form').on('submit', function(e) {
         let defaultCategory = jQuery('#dci_default_category').val();
         let multiFiles = jQuery('#dci_multi_files')[0].files.length;

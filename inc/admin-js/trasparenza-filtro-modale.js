@@ -10,7 +10,7 @@
             Object.entries(descriptions).forEach(([id, value]) => {
                 if (!/^[0-9]+$/.test(id) || typeof value !== 'string' || !value) return;
                 const row = document.getElementById('post-' + id);
-                const title = row && row.querySelector('td.column-title strong');
+                const title = row && row.querySelector('.column-title > strong');
                 if (!title || row.querySelector('.dci-at-list-description')) return;
                 const preview = document.createElement('span');
                 preview.className = 'dci-at-list-description';

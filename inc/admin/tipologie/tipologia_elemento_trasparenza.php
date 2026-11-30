@@ -176,7 +176,7 @@ function dci_at_check_native_reference_year_assignment($empty, $post_data) {
 }
 
 /**
- * Mostra i collegamenti rapidi e la guida nella pagina principale degli
+ * Mostra la panoramica nella pagina principale degli
  * Elementi di Amministrazione Trasparente.
  */
 add_filter('views_edit-elemento_trasparenza', 'dci_elemento_trasparenza_render_admin_help', 5);
@@ -197,165 +197,133 @@ function dci_elemento_trasparenza_render_admin_help($views)
     ?>
 
     <div class="dci-trasparenza-admin-tools">
-
-        <div class="dci-at-overview__header">
-            <div class="dci-at-overview__heading">
-                <span class="dashicons dashicons-category" aria-hidden="true"></span>
-                <div>
-                    <h2><?php esc_html_e('Panoramica Trasparenza', 'design_comuni_italia'); ?></h2>
+        <section class="dci-at-overview__intro" aria-labelledby="dci-at-overview-title">
+            <div class="dci-at-overview__header">
+                <div class="dci-at-overview__heading">
+                    <h2 id="dci-at-overview-title"><?php esc_html_e('Panoramica Trasparenza', 'design_comuni_italia'); ?></h2>
                     <p><?php esc_html_e('Situazione delle sezioni e degli elementi pubblicati', 'design_comuni_italia'); ?></p>
                 </div>
-            </div>
-        <div class="dci-trasparenza-admin-tools__actions">
-            <a
-                class="button dci-at-overview__public-link"
-                href="<?php echo esc_url($pagina_pubblica); ?>"
-                target="_blank"
-                rel="noopener noreferrer"
-            >
-                <span class="dashicons dashicons-external" aria-hidden="true"></span>
-                <span><?php esc_html_e('Vai alla Trasparenza pubblica', 'design_comuni_italia'); ?></span>
-            </a>
-
-            <button
-                type="button"
-                class="button"
-                id="dci-trasparenza-guide-toggle"
-                aria-expanded="false"
-                aria-controls="dci-trasparenza-admin-guide"
-                data-open-label="<?php echo esc_attr__('Mostra guida', 'design_comuni_italia'); ?>"
-                data-close-label="<?php echo esc_attr__('Nascondi guida', 'design_comuni_italia'); ?>"
-            >
-                <span class="dashicons dashicons-book-alt" aria-hidden="true"></span>
-                <span class="dci-trasparenza-guide-toggle__label">
-                    <?php esc_html_e('Mostra guida', 'design_comuni_italia'); ?>
-                </span>
-            </button>
-        </div>
-
-        </div>
-
-        <?php dci_at_render_overview_cards(); ?>
-
-        <details class="dci-at-notices" data-dci-at-notices-key="<?php echo esc_attr('dci-at-notices-v1-' . get_current_blog_id() . '-' . get_current_user_id()); ?>" open>
-            <summary class="dci-at-notices__summary">
-                <span class="dashicons dashicons-megaphone" aria-hidden="true"></span>
-                <span class="dci-at-notices__intro">
-                    <strong><?php esc_html_e('Avvisi e indicazioni operative', 'design_comuni_italia'); ?></strong>
-                    <span><?php esc_html_e('Aggiornamenti sull’albero della Trasparenza e istruzioni per verificare, ricollocare o richiedere il mantenimento delle categorie extra.', 'design_comuni_italia'); ?></span>
-                </span>
-                <span class="dci-at-notices__control" aria-hidden="true">
-                    <span class="dci-at-notices__show"><?php esc_html_e('Mostra avvisi', 'design_comuni_italia'); ?></span>
-                    <span class="dci-at-notices__hide"><?php esc_html_e('Nascondi avvisi', 'design_comuni_italia'); ?></span>
-                    <span class="dashicons dashicons-arrow-down-alt2"></span>
-                </span>
-            </summary>
-            <div class="dci-at-notices__body">
-
-        <section class="dci-at-structure-notice mt-5" aria-labelledby="dci-at-structure-notice-title">
-            <div class="dci-at-structure-notice__heading">
-                <span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
-                <h3 id="dci-at-structure-notice-title"><?php esc_html_e('Aggiornamento della struttura di Amministrazione Trasparente', 'design_comuni_italia'); ?></h3>
-            </div>
-            <p><?php esc_html_e('È stato aggiornato l’albero di Amministrazione Trasparente, intervenendo sull’organizzazione delle categorie principali, delle sottocategorie e dei relativi livelli gerarchici.', 'design_comuni_italia'); ?></p>
-            <p><?php esc_html_e('Si invitano gli uffici a verificare le categorie extra segnalate nella panoramica e a contattare la ditta che gestisce il servizio per concordare la riorganizzazione dei contenuti, comprese le voci per le quali l’obbligo di pubblicazione risulti cessato. La presenza di una categoria tra le voci extra indica una difformità rispetto alla struttura del sito e non determina, da sola, la cessazione di un obbligo di pubblicazione.', 'design_comuni_italia'); ?></p>
-            <div class="dci-at-structure-notice__actions">
-                <div>
-                    <h4><?php esc_html_e('Categorie extra: individuare le voci da verificare', 'design_comuni_italia'); ?></h4>
-                    <p><?php esc_html_e('Nella panoramica in alto, selezionare «Mostra elenco» nella scheda «Categorie extra» per consultare le voci visibili che non corrispondono alla struttura predefinita dell’albero. L’elenco riporta il titolo di ciascuna categoria, la descrizione e la normativa quando presenti, e il numero di elementi pubblicati direttamente al suo interno, per agevolare la verifica e concordare con la ditta l’eventuale ricollocazione.', 'design_comuni_italia'); ?></p>
-                </div>
-                <div>
-                    <h4><?php esc_html_e('Categorie con figli e contenuti: verificare la collocazione', 'design_comuni_italia'); ?></h4>
-                    <p><?php esc_html_e('Selezionare «Mostra elenco» nella scheda «Categorie con figli e contenuti» per individuare le categorie principali e intermedie che contengono elementi pubblicati direttamente, pur avendo sottocategorie. Per ogni voce è indicato il numero di elementi interessati: verificarne la collocazione e segnalare alla ditta quelli da trasferire nelle sottosezioni appropriate.', 'design_comuni_italia'); ?></p>
+                <div class="dci-trasparenza-admin-tools__actions">
+                    <a class="button dci-at-overview__public-link" href="<?php echo esc_url($pagina_pubblica); ?>" target="_blank" rel="noopener noreferrer">
+                        <span class="dashicons dashicons-external" aria-hidden="true"></span>
+                        <span><?php esc_html_e('Vai alla Trasparenza pubblica', 'design_comuni_italia'); ?></span>
+                    </a>
+                    <button type="button" class="button" id="dci-at-notices-toggle" aria-expanded="false" aria-haspopup="dialog" aria-controls="dci-at-notices">
+                        <span class="dashicons dashicons-megaphone" aria-hidden="true"></span>
+                        <span><?php esc_html_e('Avvisi', 'design_comuni_italia'); ?></span>
+                    </button>
+                    <button type="button" class="button dci-at-overview-refresh" id="dci-at-overview-refresh" data-overview-refresh>
+                        <span class="dashicons dashicons-update" aria-hidden="true"></span>
+                        <span><?php esc_html_e('Aggiorna statistiche', 'design_comuni_italia'); ?></span>
+                    </button>
                 </div>
             </div>
-            <div class="dci-at-structure-notice__deadline">
-                <strong><?php esc_html_e('Progressiva disattivazione delle voci extra', 'design_comuni_italia'); ?></strong>
-                <p><?php esc_html_e('È prevista la progressiva disattivazione dell’accesso pubblico alle categorie extra. Si chiede pertanto di comunicare alla ditta se si intende procedere allo spostamento dei relativi contenuti, indicando le sezioni di destinazione, così da concordare l’intervento prima della disattivazione.', 'design_comuni_italia'); ?></p>
-            </div>
-            <div class="dci-at-structure-notice__actions">
-                <div>
-                    <h4><?php esc_html_e('Spostamento dei contenuti', 'design_comuni_italia'); ?></h4>
-                    <p><?php esc_html_e('Contattare la ditta indicando le categorie interessate, i contenuti da trasferire e le sezioni in cui devono essere ricollocati.', 'design_comuni_italia'); ?></p>
-                </div>
-                <div>
-                    <h4><?php esc_html_e('Richiesta di mantenimento', 'design_comuni_italia'); ?></h4>
-                    <p><?php esc_html_e('Per richiedere il mantenimento delle categorie extra, inviare alla ditta un’email con una richiesta formale allegata, firmata digitalmente dal Segretario comunale, specificando le voci da mantenere e le relative motivazioni.', 'design_comuni_italia'); ?></p>
-                </div>
-            </div>
+            <?php dci_elemento_trasparenza_render_welcome(); ?>
         </section>
-            </div>
-        </details>
-
-        <?php if (!$trasparenza_attiva) : ?>
-            <h2>Avvertenze</h2>
-            <div class="dci-trasparenza-admin-tools__warning" role="status">
-                <strong><?php esc_html_e('Amministrazione Trasparente non attiva', 'design_comuni_italia'); ?></strong>
-                <p>
-                    <?php esc_html_e(
-                        'La sezione pubblica è attualmente disabilitata. Puoi continuare a gestire gli elementi, ma i contenuti non saranno visibili ai cittadini finché la funzionalità non verrà abilitata.',
-                        'design_comuni_italia'
-                    ); ?>
-                </p>
-            </div>
-        <?php endif; ?>
-
-        
-
-        <div
-            class="dci-trasparenza-admin-guide"
-            id="dci-trasparenza-admin-guide"
-            role="region"
-            aria-labelledby="dci-trasparenza-admin-guide-title"
-            hidden
-        >
-            <div class="dci-trasparenza-admin-guide__header">
-                <span class="dashicons dashicons-book-alt" aria-hidden="true"></span>
-                <h2 id="dci-trasparenza-admin-guide-title"><?php esc_html_e('Come si pubblica all’interno dell’Amministrazione Trasparente?', 'design_comuni_italia'); ?></h2>
-            </div>
-            <p class="dci-trasparenza-admin-guide__intro">
-                <?php echo wp_kses_post(__('Per pubblicare un nuovo contenuto all’interno dell’<strong>Amministrazione Trasparente</strong>, procedi nel seguente modo:', 'design_comuni_italia')); ?>
-            </p>
-            <ol class="dci-trasparenza-admin-guide__steps">
-                <li><?php echo wp_kses_post(__('Accedi al sito utilizzando le tue credenziali per entrare nell’<strong>area riservata</strong>.', 'design_comuni_italia')); ?></li>
-                <li><?php echo wp_kses_post(__('Apri la pagina principale dell’<strong>Amministrazione Trasparente</strong>.', 'design_comuni_italia')); ?></li>
-                <li><?php echo wp_kses_post(__('Raggiungi la <strong>sezione</strong> o la <strong>sottosezione</strong> nella quale desideri pubblicare il nuovo contenuto.', 'design_comuni_italia')); ?></li>
-                <li><?php echo wp_kses_post(__('Tra i comandi disponibili nella sezione, seleziona <strong>“Aggiungi un elemento”</strong>.', 'design_comuni_italia')); ?></li>
-                <li><?php echo wp_kses_post(__('Si aprirà la schermata di inserimento del nuovo contenuto. Compila tutti i campi richiesti, prestando particolare attenzione a quelli contrassegnati dal simbolo <strong>*</strong>, che indicano i <strong>campi obbligatori</strong>.', 'design_comuni_italia')); ?></li>
-                <li><?php echo wp_kses_post(__('Se necessario, puoi allegare uno o più documenti oppure inserire collegamenti a pagine o risorse esterne utilizzando gli appositi campi presenti nella sezione <strong>“Documenti e collegamenti”</strong>.', 'design_comuni_italia')); ?></li>
-                <li><?php esc_html_e('Prima di procedere con la pubblicazione, verifica attentamente che tutte le informazioni inserite siano corrette, complete e che eventuali documenti o collegamenti siano quelli desiderati.', 'design_comuni_italia'); ?></li>
-                <li><?php echo wp_kses_post(__('Dopo aver completato la verifica, seleziona il pulsante <strong>“Pubblica”</strong> per rendere il contenuto visibile all’interno dell’Amministrazione Trasparente.', 'design_comuni_italia')); ?></li>
-            </ol>
-        </div>
+        <?php dci_at_render_overview_cards(); ?>
+        <?php dci_elemento_trasparenza_render_notices($trasparenza_attiva); ?>
     </div>
-
-    <script>
-        (function () {
-            var toggle = document.getElementById('dci-trasparenza-guide-toggle');
-            var guide = document.getElementById('dci-trasparenza-admin-guide');
-
-            if (!toggle || !guide) {
-                return;
-            }
-
-            toggle.addEventListener('click', function () {
-                var isOpen = toggle.getAttribute('aria-expanded') === 'true';
-                var label = toggle.querySelector('.dci-trasparenza-guide-toggle__label');
-
-                toggle.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
-                guide.hidden = isOpen;
-
-                if (label) {
-                    label.textContent = isOpen
-                        ? toggle.getAttribute('data-open-label')
-                        : toggle.getAttribute('data-close-label');
-                }
-            });
-        }());
-    </script>
     <?php
 
     return $views;
+}
+
+function dci_elemento_trasparenza_render_welcome()
+{
+    $steps = array(
+        array('plus-alt2', 'Vai alla Trasparenza pubblica', 'Apri la pagina pubblica e raggiungi la sezione o sottosezione in cui vuoi intervenire.'),
+        array('edit', 'Aggiungi o modifica un elemento', 'Per creare un contenuto scegli «Aggiungi un elemento». Per aggiornarlo, usa «Modifica elemento» sulla sua scheda.'),
+        array('media-document', 'Compila i campi obbligatori', 'Completa i campi contrassegnati con * e aggiungi eventuali allegati o link in «Documenti e collegamenti».'),
+        array('shield', 'Verifica le informazioni', 'Controlla che dati, documenti e collegamenti siano corretti e completi.'),
+        array('yes-alt', 'Pubblica il contenuto', 'Seleziona «Pubblica» per rendere il contenuto visibile nella sezione.'),
+    );
+    ?>
+    <section class="dci-at-welcome" aria-labelledby="dci-at-welcome-title">
+        <div class="dci-at-welcome__body">
+            <div class="dci-at-welcome__intro">
+                <img class="dci-at-welcome__image" src="<?php echo esc_url(get_template_directory_uri() . '/assets/img/trasparenza-municipio.webp'); ?>" alt="" width="160" height="160" decoding="async">
+                <div>
+                    <h3 id="dci-at-welcome-title"><?php esc_html_e('Benvenuto', 'design_comuni_italia'); ?></h3>
+                    <p class="dci-at-welcome__subtitle"><?php esc_html_e('nella sezione dedicata all’Amministrazione Trasparente.', 'design_comuni_italia'); ?></p>
+                    <p><?php esc_html_e('Nella tabella trovi gli elementi con titolo, autore, categoria e data. Usa i filtri per consultare le pubblicazioni per sezione, periodo o autore.', 'design_comuni_italia'); ?></p>
+                </div>
+            </div>
+            <ol class="dci-at-welcome__steps">
+                <?php foreach ($steps as list($icon, $title, $description)) : ?>
+                    <li>
+                        <span class="dashicons dashicons-<?php echo esc_attr($icon); ?>" aria-hidden="true"></span>
+                        <div>
+                            <strong><?php echo esc_html($title); ?></strong>
+                            <p><?php echo esc_html($description); ?></p>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ol>
+        </div>
+        <p class="dci-at-welcome__note">
+            <span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
+            <?php esc_html_e('Consulta le statistiche qui sotto per individuare le sezioni e i contenuti da verificare.', 'design_comuni_italia'); ?>
+        </p>
+    </section>
+    <?php
+}
+
+function dci_elemento_trasparenza_render_notices($trasparenza_attiva)
+{
+    ?>
+    <dialog class="dci-at-overview-dialog dci-at-notices" id="dci-at-notices" aria-labelledby="dci-at-notices-title">
+        <div class="dci-at-empty-sections__header">
+            <h3 id="dci-at-notices-title">
+                <span class="dashicons dashicons-megaphone" aria-hidden="true"></span>
+                <?php esc_html_e('Avvisi e indicazioni operative', 'design_comuni_italia'); ?>
+            </h3>
+            <button type="button" class="button" data-notices-close autofocus>
+                <span class="dashicons dashicons-no-alt" aria-hidden="true"></span>
+                <?php esc_html_e('Chiudi avvisi', 'design_comuni_italia'); ?>
+            </button>
+        </div>
+        <div class="dci-at-empty-sections__scroll" tabindex="0" role="region" aria-label="<?php esc_attr_e('Avvisi pubblicati', 'design_comuni_italia'); ?>">
+            <?php if (!$trasparenza_attiva) : ?>
+                <div class="dci-trasparenza-admin-tools__warning" role="status">
+                    <strong><?php esc_html_e('Amministrazione Trasparente non attiva', 'design_comuni_italia'); ?></strong>
+                    <p><?php esc_html_e('La sezione pubblica è attualmente disabilitata. Puoi continuare a gestire gli elementi, ma i contenuti non saranno visibili ai cittadini finché la funzionalità non verrà abilitata.', 'design_comuni_italia'); ?></p>
+                </div>
+            <?php endif; ?>
+            <section class="dci-at-structure-notice" aria-labelledby="dci-at-structure-notice-title">
+                <div class="dci-at-structure-notice__heading">
+                    <span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
+                    <h3 id="dci-at-structure-notice-title"><?php esc_html_e('Aggiornamento della struttura di Amministrazione Trasparente', 'design_comuni_italia'); ?></h3>
+                </div>
+                <p><?php esc_html_e('È stato aggiornato l’albero di Amministrazione Trasparente, intervenendo sull’organizzazione delle categorie principali, delle sottocategorie e dei relativi livelli gerarchici.', 'design_comuni_italia'); ?></p>
+                <p><?php esc_html_e('Si invitano gli uffici a verificare le categorie extra segnalate nella panoramica e a contattare la ditta che gestisce il servizio per concordare la riorganizzazione dei contenuti, comprese le voci per le quali l’obbligo di pubblicazione risulti cessato. La presenza di una categoria tra le voci extra indica una difformità rispetto alla struttura del sito e non determina, da sola, la cessazione di un obbligo di pubblicazione.', 'design_comuni_italia'); ?></p>
+                <div class="dci-at-structure-notice__actions">
+                    <div>
+                        <h4><?php esc_html_e('Sezioni aggiuntive da verificare', 'design_comuni_italia'); ?></h4>
+                        <p><?php esc_html_e('Nel grafico della panoramica, selezionare «Sezioni aggiuntive» per consultare le voci visibili che non corrispondono alla struttura predefinita dell’albero. L’elenco riporta descrizione e normativa quando presenti, oltre al numero di contenuti pubblici associati direttamente nel periodo indicato.', 'design_comuni_italia'); ?></p>
+                    </div>
+                    <div>
+                        <h4><?php esc_html_e('Categorie con figli e contenuti: verificare la collocazione', 'design_comuni_italia'); ?></h4>
+                        <p><?php esc_html_e('Selezionare «Mostra elenco» nella scheda «Categorie con figli e contenuti» per individuare le categorie principali e intermedie che contengono elementi pubblicati direttamente, pur avendo sottocategorie. Per ogni voce è indicato il numero di elementi interessati: verificarne la collocazione e segnalare alla ditta quelli da trasferire nelle sottosezioni appropriate.', 'design_comuni_italia'); ?></p>
+                    </div>
+                </div>
+                <div class="dci-at-structure-notice__deadline">
+                    <strong><?php esc_html_e('Progressiva disattivazione delle voci extra', 'design_comuni_italia'); ?></strong>
+                    <p><?php esc_html_e('È prevista la progressiva disattivazione dell’accesso pubblico alle categorie extra. Si chiede pertanto di comunicare alla ditta se si intende procedere allo spostamento dei relativi contenuti, indicando le sezioni di destinazione, così da concordare l’intervento prima della disattivazione.', 'design_comuni_italia'); ?></p>
+                </div>
+                <div class="dci-at-structure-notice__actions">
+                    <div>
+                        <h4><?php esc_html_e('Spostamento dei contenuti', 'design_comuni_italia'); ?></h4>
+                        <p><?php esc_html_e('Contattare la ditta indicando le categorie interessate, i contenuti da trasferire e le sezioni in cui devono essere ricollocati.', 'design_comuni_italia'); ?></p>
+                    </div>
+                    <div>
+                        <h4><?php esc_html_e('Richiesta di mantenimento', 'design_comuni_italia'); ?></h4>
+                        <p><?php esc_html_e('Per richiedere il mantenimento delle categorie extra, inviare alla ditta un’email con una richiesta formale allegata, firmata digitalmente dal Segretario comunale, specificando le voci da mantenere e le relative motivazioni.', 'design_comuni_italia'); ?></p>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </dialog>
+    <?php
 }
 
 

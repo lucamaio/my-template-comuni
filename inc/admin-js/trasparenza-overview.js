@@ -10,32 +10,30 @@
     }
 
     function initNotices() {
-        var notices = document.querySelector('.dci-at-notices[data-dci-at-notices-key]');
-        if (!notices) {
+        var toggle = document.getElementById('dci-at-notices-toggle');
+        var notices = document.getElementById('dci-at-notices');
+        if (!toggle || !notices || typeof notices.showModal !== 'function') {
             return;
         }
-        var key = notices.getAttribute('data-dci-at-notices-key');
-        try {
-            var saved = window.localStorage.getItem(key);
-            if (saved === 'closed' || saved === 'open') {
-                notices.open = saved === 'open';
+        toggle.addEventListener('click', function () {
+            if (!notices.open) {
+                notices.showModal();
+                toggle.setAttribute('aria-expanded', 'true');
             }
-        } catch (error) {
-            // Il controllo resta utilizzabile anche se il browser blocca lo storage.
-        }
-        notices.addEventListener('toggle', function () {
-            try {
-                window.localStorage.setItem(key, notices.open ? 'open' : 'closed');
-            } catch (error) {
-                // Nessuna richiesta al server per memorizzare questa preferenza.
-            }
+        });
+        notices.querySelector('[data-notices-close]').addEventListener('click', function () {
+            notices.close();
+        });
+        notices.addEventListener('close', function () {
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.focus();
         });
     }
 
     function initOverview(root) {
         var content = root.querySelector('[data-overview-content]');
         var status = root.querySelector('[data-overview-status]');
-        var refresh = root.querySelector('[data-overview-refresh]');
+        var refresh = document.getElementById('dci-at-overview-refresh');
         var refreshing = false;
         var version = 0;
 
@@ -71,14 +69,19 @@
             refresh.disabled = true;
             setStatus('Aggiornamento delle statistiche in corso…');
             request('dci_at_overview_refresh').then(function (result) {
+                var openPanel = content.querySelector('[data-overview-panel][open]');
+                var openKind = openPanel && openPanel.dataset.overviewPanel;
+                if (openPanel) {
+                    openPanel.close();
+                }
                 version += 1;
                 content.innerHTML = result.html;
-                refresh = root.querySelector('[data-overview-refresh]');
-                refresh.disabled = true;
-                refresh.addEventListener('click', refreshOverview);
                 root.setAttribute('data-snapshot', result.snapshot);
                 root.setAttribute('data-refresh', result.stale ? '1' : '0');
                 initPanels();
+                if (openKind) {
+                    content.querySelector('[data-overview-toggle="' + openKind + '"]').click();
+                }
                 setStatus(result.stale ? 'Sono presenti nuove modifiche. Premi “Aggiorna statistiche” per aggiornare nuovamente il riepilogo.' : 'Statistiche aggiornate.');
             }).catch(function (error) {
                 setStatus(error.message || 'Aggiornamento non riuscito. Premi “Aggiorna statistiche” per riprovare.');
@@ -89,14 +92,10 @@
         }
 
         function initPanels() {
-            ['visible', 'empty', 'extra', 'parent'].forEach(function (kind) {
-                var toggle = content.querySelector('#dci-at-' + kind + '-toggle');
-                var panel = content.querySelector('#dci-at-' + kind + '-sections');
-                if (!toggle || !panel) {
-                    return;
-                }
-                var close = panel.querySelector('#dci-at-' + kind + '-close');
-                var label = toggle.querySelector('[data-empty-toggle-label]');
+            content.querySelectorAll('[data-overview-toggle]').forEach(function (toggle) {
+                var kind = toggle.dataset.overviewToggle;
+                var panel = document.getElementById(toggle.getAttribute('aria-controls'));
+                var close = panel.querySelector('[data-overview-close]');
                 var items = panel.querySelector('[data-overview-items]');
                 var listStatus = panel.querySelector('[data-overview-list-status]');
                 var pagination = panel.querySelector('[data-overview-pagination]');
@@ -110,17 +109,8 @@
                 var requestedPage = 1;
                 var panelVersion = version;
 
-                function setOpen(open) {
-                    panel.hidden = !open;
-                    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-                    label.textContent = open ? 'Nascondi elenco' : 'Mostra elenco';
-                    if (open && !currentPage) {
-                        loadPage(1);
-                    }
-                }
-
                 function loadPage(page) {
-                    if (loading || refreshing || panelVersion !== version) {
+                    if (loading || panelVersion !== version) {
                         return;
                     }
                     loading = true;
@@ -157,18 +147,51 @@
                     });
                 }
 
-                toggle.addEventListener('click', function () { setOpen(panel.hidden); });
-                close.addEventListener('click', function () { setOpen(false); toggle.focus(); });
-                panel.addEventListener('keydown', function (event) {
-                    if (event.key === 'Escape') { setOpen(false); toggle.focus(); }
+                toggle.addEventListener('click', function () {
+                    if (panel.open) {
+                        return;
+                    }
+                    panel.showModal();
+                    toggle.setAttribute('aria-expanded', 'true');
+                    if (!currentPage) {
+                        loadPage(1);
+                    }
+                });
+                close.addEventListener('click', function () { panel.close(); });
+                panel.addEventListener('close', function () {
+                    toggle.setAttribute('aria-expanded', 'false');
+                    if (toggle.isConnected && !panel.open) {
+                        toggle.focus();
+                    }
                 });
                 previous.addEventListener('click', function () { loadPage(currentPage - 1); });
                 next.addEventListener('click', function () { loadPage(currentPage + 1); });
                 retry.addEventListener('click', function () { loadPage(requestedPage); });
             });
+
+            var pie = content.querySelector('[data-overview-pie]');
+            if (pie) {
+                var keys = Array.from(content.querySelectorAll('[data-pie-end]'));
+                pie.addEventListener('click', function (event) {
+                    var rect = pie.getBoundingClientRect();
+                    var x = event.clientX - rect.left - rect.width / 2;
+                    var y = event.clientY - rect.top - rect.height / 2;
+                    if (Math.hypot(x, y) > rect.width / 2) {
+                        return;
+                    }
+                    // Il gradiente CSS inizia in alto e procede in senso orario.
+                    var percent = ((Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1) * 100;
+                    var key = keys.find(function (button) { return percent < Number(button.dataset.pieEnd); });
+                    if (key) {
+                        key.focus({ preventScroll: true });
+                        key.click();
+                    }
+                });
+            }
         }
 
-        if (!window.fetch || !window.URLSearchParams) {
+        if (!window.fetch || !window.URLSearchParams || !window.HTMLDialogElement ||
+            typeof HTMLDialogElement.prototype.showModal !== 'function') {
             refresh.disabled = true;
             setStatus('Usa un browser aggiornato per consultare e aggiornare le statistiche.');
             return;

@@ -461,6 +461,49 @@ function dci_at_render_admin_category_filter($post_type, $which) {
     <?php
 }
 
+/**
+ * Riutilizza Select2 già incluso nel tema per rendere affidabili i rientri
+ * e il grassetto. Il select nativo rimane operativo senza JavaScript.
+ */
+function dci_at_enqueue_admin_category_filter($hook_suffix) {
+    $screen = get_current_screen();
+    if ($hook_suffix !== 'edit.php' || !$screen || $screen->post_type !== 'elemento_trasparenza') {
+        return;
+    }
+
+    $assets = get_template_directory_uri() . '/inc/lib/cmb-field-select2-master';
+    wp_enqueue_style('pw-select2', $assets . '/css/select2.min.css', [], '4.0.3');
+    wp_enqueue_script('pw-select2', $assets . '/js/select2.min.js', ['jquery'], '4.0.3', true);
+
+    wp_add_inline_script('pw-select2', <<<'JS'
+jQuery(function ($) {
+    var $filter = $('#dci-at-list-term');
+    if (!$filter.length || !$.fn.select2 || $filter.data('select2')) {
+        return;
+    }
+
+    $filter.select2({
+        width: 'resolve',
+        templateResult: function (item) {
+            if (!item.element || !item.element.hasAttribute('data-level')) {
+                return item.text;
+            }
+            var level = Number(item.element.getAttribute('data-level')) || 1;
+            return $('<span>')
+                .addClass('dci-at-filter-result dci-at-filter-level--' + Math.min(level, 5))
+                .css('padding-inline-start', ((level - 1) * 18) + 'px')
+                .text(item.element.getAttribute('data-name'));
+        },
+        templateSelection: function (item) {
+            return item.element && item.element.title ? item.element.title : item.text;
+        }
+    });
+});
+JS
+    );
+}
+add_action('admin_enqueue_scripts', 'dci_at_enqueue_admin_category_filter', 30);
+
 add_action('pre_get_posts', 'dci_at_filter_admin_elements_by_category');
 function dci_at_filter_admin_elements_by_category($query) {
     global $pagenow;

@@ -395,6 +395,51 @@ function dci_at_admin_list_term_ids() {
     return array_values($ids);
 }
 
+/** Valori GET dei filtri documento, validati anche senza JavaScript. */
+function dci_at_admin_document_filters() {
+    $read = static function ($key) {
+        return isset($_GET[$key]) && is_string($_GET[$key]) ? wp_unslash($_GET[$key]) : '';
+    };
+    $date = static function ($value) {
+        if (!preg_match('/^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})$/D', $value, $m)) {
+            return '';
+        }
+        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? $value : '';
+    };
+    $year = static function ($value) {
+        return preg_match('/^[1-9][0-9]{3}$/D', $value) ? $value : '';
+    };
+    $author = $read('dci_at_author');
+    return [
+        'dci_at_from' => $date($read('dci_at_from')),
+        'dci_at_to' => $date($read('dci_at_to')),
+        'dci_at_year' => $year($read('dci_at_year')),
+        'dci_at_reference_year' => $year($read('dci_at_reference_year')),
+        'dci_at_author' => preg_match('/^[1-9][0-9]*$/D', $author) ? (string) absint($author) : '',
+    ];
+}
+
+/** Solo autori con elementi Trasparenza, senza caricare tutti gli utenti. */
+function dci_at_admin_document_authors() {
+    global $wpdb;
+    $type = get_post_type_object('elemento_trasparenza');
+    if (!$type) {
+        return [];
+    }
+    if (!current_user_can($type->cap->edit_others_posts)) {
+        $ids = [get_current_user_id()];
+    } else {
+        $ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT post_author FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ('auto-draft', 'inherit') AND post_author > 0",
+            'elemento_trasparenza'
+        ));
+    }
+    if (!$ids) {
+        return [];
+    }
+    return get_users(['include' => array_map('absint', $ids), 'fields' => ['ID', 'display_name'], 'orderby' => 'display_name', 'order' => 'ASC']);
+}
+
 /**
  * Ordina alfabeticamente i fratelli e visita ogni ramo prima del successivo.
  * Tutte le categorie restano selezionabili, incluse quelle di primo livello.
@@ -469,6 +514,8 @@ function dci_at_render_admin_category_filter($post_type, $which) {
     }
 
     $selected = dci_at_admin_list_term_ids();
+    $document_filters = dci_at_admin_document_filters();
+    $authors = dci_at_admin_document_authors();
     $entries = dci_at_get_admin_category_tree($terms);
     $term_map = [];
     $custom_types = function_exists('dci_elemento_trasparenza_get_custom_type_terms')
@@ -529,6 +576,9 @@ function dci_at_render_admin_category_filter($post_type, $which) {
                 value="<?php echo esc_attr($entry['id']); ?>" <?php selected(in_array($entry['id'], $selected, true)); ?>><?php echo esc_html($label); ?></option>
         <?php } ?>
     </select>
+    <?php foreach ($document_filters as $key => $value) : ?>
+        <input type="hidden" name="<?php echo esc_attr($key); ?>" value="<?php echo esc_attr($value); ?>" data-dci-document-filter>
+    <?php endforeach; ?>
     <button type="button" class="button dci-at-modal-trigger" id="dci-at-modal-trigger" hidden>
         <span class="dci-at-modal-trigger-icon" aria-hidden="true"></span>
         <span id="dci-at-modal-trigger-label"><?php esc_html_e('Filtra voci di Trasparenza', 'design_comuni_italia'); ?></span>
@@ -538,20 +588,52 @@ function dci_at_render_admin_category_filter($post_type, $which) {
             <div class="dci-at-modal-heading-icon" data-icon="filter" aria-hidden="true"></div>
             <div class="dci-at-modal-heading">
                 <h2 id="dci-at-modal-title">Filtra voci di Trasparenza</h2>
-                <p>Cerca, seleziona e filtra le sezioni/categorie da visualizzare.</p>
+                <p>Combina categorie, periodo, anno e autore degli elementi pubblicati.</p>
             </div>
             <button type="button" class="dci-at-modal-button" id="dci-at-modal-help"><span data-icon="info"></span> Guida ai filtri</button>
             <button type="button" class="dci-at-modal-close" data-close aria-label="Chiudi"><span data-icon="close"></span></button>
         </header>
         <div class="dci-at-modal-guide" id="dci-at-modal-guide" hidden>Apri o chiudi i rami con le frecce. Seleziona le singole categorie con le caselle: una categoria padre non seleziona automaticamente le sottocategorie. I documenti saranno filtrati per almeno una delle categorie scelte. Senza selezione, vengono mostrate tutte le categorie.</div>
         <div class="dci-at-modal-body">
-            <aside class="dci-at-modal-sidebar" aria-label="Filtri per stato">
+            <aside class="dci-at-modal-sidebar" aria-label="Filtri per stato e documento">
                 <div class="dci-at-modal-tabs">
                     <button type="button" data-status="all" aria-pressed="true"><span data-icon="root"></span><span>Tutte le voci</span><strong data-count="all">0</strong></button>
                     <button type="button" data-status="custom" aria-pressed="false"><span data-icon="custom"></span><span>Voci personalizzate</span><strong data-count="custom">0</strong></button>
                     <button type="button" data-status="hidden" aria-pressed="false"><span data-icon="hidden"></span><span>Voci nascoste</span><strong data-count="hidden">0</strong></button>
                     <button type="button" data-status="external" aria-pressed="false"><span data-icon="external"></span><span>Collegamenti esterni</span><strong data-count="external">0</strong></button>
                 </div>
+                <section class="dci-at-document-filters" aria-labelledby="dci-at-document-title">
+                    <h3 id="dci-at-document-title">Filtri documenti</h3>
+                    <p>Combinabili con le categorie selezionate.</p>
+                    <label class="dci-at-document-field"><span>Periodo di pubblicazione</span>
+                        <select id="dci-at-document-period">
+                            <option value="custom">Intervallo personalizzato / tutti</option>
+                            <option value="today">Oggi</option>
+                            <option value="7">Ultimi 7 giorni</option>
+                            <option value="30">Ultimi 30 giorni</option>
+                            <option value="month">Mese corrente</option>
+                            <option value="year">Anno corrente</option>
+                        </select>
+                    </label>
+                    <div class="dci-at-document-dates">
+                        <label class="dci-at-document-field"><span>Dal</span><input type="date" id="dci-at-document-from" data-document-key="dci_at_from" value="<?php echo esc_attr($document_filters['dci_at_from']); ?>"></label>
+                        <label class="dci-at-document-field"><span>Al</span><input type="date" id="dci-at-document-to" data-document-key="dci_at_to" value="<?php echo esc_attr($document_filters['dci_at_to']); ?>"></label>
+                    </div>
+                    <label class="dci-at-document-field"><span>Anno di pubblicazione</span><input type="number" min="1000" max="9999" step="1" placeholder="Tutti gli anni" data-document-key="dci_at_year" value="<?php echo esc_attr($document_filters['dci_at_year']); ?>"></label>
+                    <?php if (defined('DCI_AT_POST_REFERENCE_YEAR')) : ?>
+                    <label class="dci-at-document-field"><span>Anno di riferimento</span><input type="number" min="1000" max="9999" step="1" placeholder="Tutti gli anni" data-document-key="dci_at_reference_year" value="<?php echo esc_attr($document_filters['dci_at_reference_year']); ?>"><small>Solo l'anno registrato nel campo dedicato.</small></label>
+                    <?php endif; ?>
+                    <label class="dci-at-document-field"><span>Autore</span>
+                        <select data-document-key="dci_at_author">
+                            <option value="">Tutti gli autori</option>
+                            <?php foreach ($authors as $author) : ?>
+                                <option value="<?php echo esc_attr($author->ID); ?>" <?php selected($document_filters['dci_at_author'], (string) $author->ID); ?>><?php echo esc_html($author->display_name . ' (#' . $author->ID . ')'); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <p id="dci-at-document-error" role="alert" hidden></p>
+                    <p class="dci-at-document-note">Il filtro mese nativo di WordPress resta combinabile. Reimposta filtri lo azzera.</p>
+                </section>
                 <section class="dci-at-modal-summary" aria-label="Riepilogo risultati">
                     <h3>Riepilogo risultati</h3>
                     <div class="dci-at-modal-donut" aria-hidden="true"><div><strong id="dci-at-modal-found">0</strong><span>voci trovate</span></div></div>
@@ -602,6 +684,40 @@ function dci_at_filter_admin_elements_by_category($query) {
     global $pagenow;
     if (!is_admin() || $pagenow !== 'edit.php' || !$query->is_main_query() || $query->get('post_type') !== 'elemento_trasparenza') {
         return;
+    }
+
+    $filters = dci_at_admin_document_filters();
+    $dates = [];
+    if ($filters['dci_at_year']) {
+        $dates[] = ['year' => (int) $filters['dci_at_year'], 'column' => 'post_date'];
+    }
+    if ($filters['dci_at_from'] || $filters['dci_at_to']) {
+        $range = ['column' => 'post_date', 'inclusive' => true];
+        foreach (['dci_at_from' => 'after', 'dci_at_to' => 'before'] as $key => $bound) {
+            if ($filters[$key]) {
+                $parts = array_map('intval', explode('-', $filters[$key]));
+                $range[$bound] = ['year' => $parts[0], 'month' => $parts[1], 'day' => $parts[2]];
+            }
+        }
+        $dates[] = $range;
+    }
+    if ($dates) {
+        $existing_dates = $query->get('date_query');
+        if (is_array($existing_dates) && $existing_dates) {
+            $dates[] = $existing_dates;
+        }
+        $query->set('date_query', array_merge(['relation' => 'AND'], $dates));
+    }
+    if ($filters['dci_at_reference_year'] && defined('DCI_AT_POST_REFERENCE_YEAR')) {
+        $reference = ['key' => DCI_AT_POST_REFERENCE_YEAR, 'value' => $filters['dci_at_reference_year'], 'compare' => '='];
+        $existing_meta = $query->get('meta_query');
+        $query->set('meta_query', $existing_meta ? ['relation' => 'AND', $existing_meta, $reference] : [$reference]);
+    }
+    if ($filters['dci_at_author']) {
+        $author_id = (int) $filters['dci_at_author'];
+        $existing_authors = $query->get('author__in');
+        $allowed = $existing_authors ? array_intersect(array_map('intval', (array) $existing_authors), [$author_id]) : [$author_id];
+        $query->set('author__in', $allowed ? array_values($allowed) : [0]);
     }
 
     $term_ids = dci_at_admin_list_term_ids();

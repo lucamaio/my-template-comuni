@@ -4,10 +4,9 @@
         const form = document.getElementById('posts-filter');
         const dialog = document.getElementById('dci-at-bulk-move');
         const source = document.getElementById('dci-at-move-source');
-        if (!form || !dialog || !source || !window.dciAtMove || !dialog.showModal) return;
+        const trigger = document.getElementById('dci-at-move-trigger');
+        if (!form || !dialog || !source || !trigger || !window.dciAtMove || !dialog.showModal) return;
         const el = id => document.getElementById('dci-at-move-' + id);
-        const actions = Array.from(form.querySelectorAll('select[name="action"],select[name="action2"]'));
-        const moveAction = 'dci_at_move_section';
         const selectedPosts = () => Array.from(form.querySelectorAll('input[name="post[]"]:checked')).map(i => i.value);
         const paths = {"move":["M13.9 5.4l-.7.7 5.3 5.4H3v1h15.5l-5.3 5.4.7.7 6.6-6.6-6.6-6.6z"],"search":["M21.9 21.1L16 15.3c1.3-1.5 2-3.4 2-5.3 0-4.4-3.6-8-8-8s-8 3.6-8 8 3.6 8 8 8c1.9 0 3.8-.7 5.3-2l5.8 5.9.8-.8zM10 17c-3.9 0-7-3.1-7-7s3.1-7 7-7 7 3.1 7 7-3.1 7-7 7z"],"close":["M12.7 12l3.7 3.6-.8.8-3.6-3.7-3.6 3.7-.8-.8 3.7-3.6-3.7-3.6.8-.8 3.6 3.7 3.6-3.7.8.8-3.7 3.6z"],"check":["M9.6 16.9L4 11.4l.8-.7 4.8 4.8 8.5-8.4.7.7-9.2 9.1z"],"folder":["M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm1 12c.1.5-.3.9-.8 1H4c-.5.1-.9-.3-1-.8V6c-.1-.5.3-.9.8-1h5.8l1.7 1.7.3.3H20c.5-.1.9.3 1 .8V18zM4 8h16v1H4V8z"],"file":["M14.7 2H6.5C5.7 2 5 2.7 5 3.5v17c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V6.3L14.7 2zm.3 1.7L17.3 6h-1.8c-.3 0-.5-.2-.5-.5V3.7zM17.5 21h-11c-.3 0-.5-.2-.5-.5v-17c0-.3.2-.5.5-.5H14v2.5c0 .8.7 1.5 1.5 1.5H18v13.5c0 .3-.2.5-.5.5zM8 9h8v1H8V9zm0 2h8v1H8v-1zm0 2h4v1H8v-1z"],"chevron":["M9.8 17.2l-.8-.7 4.9-4.9L9 6.7l.8-.7 5.6 5.6z"],"hidden":["M15 12c0-.7-.3-1.4-.7-1.9l.4-1.1c.8.8 1.3 1.9 1.3 3 0 2.2-1.7 3.9-3.9 4l.4-1.1c1.4-.2 2.5-1.4 2.5-2.9zM3.1 12C4.8 8.6 8.2 6.5 12 6.5h.4l.4-.9H12c-4.1 0-7.9 2.3-9.8 6L2 12l.2.5c1.3 2.5 3.5 4.4 6.1 5.3l.3-.9C6.2 16 4.2 14.3 3.1 12zm18.7-.5c-1.3-2.5-3.5-4.4-6.1-5.3l-.3.9c2.4.9 4.4 2.6 5.5 4.9a9.88 9.88 0 01-8.9 5.5h-.4l-.4.9h.8c4.1 0 7.9-2.3 9.8-6l.2-.4-.2-.5zM11.5 9.1l.4-1.1C9.7 8.1 8 9.8 8 12c0 1.1.5 2.2 1.3 3l.4-1.1c-.4-.5-.7-1.2-.7-1.9 0-1.5 1.1-2.7 2.5-2.9zm3.1-5.7L8.5 20.3l.9.3 6.1-16.9-.9-.3z"],"custom":["M12 7.5c-2.5 0-4.5 2-4.5 4.5s2 4.5 4.5 4.5 4.5-2 4.5-4.5-2-4.5-4.5-4.5zm0 8c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm9.8-1.6c.1-.6.2-1.3.2-1.9 0-.6-.1-1.3-.2-1.9l-2.1-.3c-.2-.6-.4-1.2-.7-1.7l1.3-1.7c-.7-1.1-1.6-2-2.7-2.7L15.9 5l-1.7-.7-.3-2.1L12 2l-1.9.2-.3 2.1-1.7.7-1.7-1.3c-1.1.7-2 1.6-2.7 2.7L5 8.1c-.3.5-.5 1.1-.7 1.7l-2.1.3c-.1.6-.2 1.3-.2 1.9 0 .6.1 1.3.2 1.9l2.1.3c.2.6.4 1.2.7 1.7l-1.3 1.7c.7 1.1 1.6 2 2.7 2.7L8.1 19l1.7.7.3 2.1 1.9.2 1.9-.2.3-2.1 1.7-.7 1.7 1.3c1.1-.7 2-1.6 2.7-2.7L19 15.9c.3-.5.5-1.1.7-1.7l2.1-.3zm-2.9-.7l-.2.7c-.1.5-.3 1-.6 1.5l-.3.6.4.5.8 1.1c-.4.5-.9 1-1.4 1.4l-1.1-.8-.5-.4-.6.3c-.5.3-1 .5-1.5.6l-.7.2v.7l-.2 1.3h-2l-.2-1.3v-.7l-.7-.2c-.5-.1-1-.3-1.5-.6l-.6-.3-.5.4-1.1.8c-.5-.4-1-.9-1.4-1.4l.8-1.1.4-.5-.3-.6c-.3-.5-.5-1-.6-1.5l-.2-.7h-.7L3.1 13c-.1-.3-.1-.7-.1-1 0-.3 0-.7.1-1l1.3-.2h.7l.2-.7c.1-.5.3-1 .6-1.5l.3-.6-.4-.5L5 6.4 6.4 5l1.1.8.5.4.6-.3c.5-.3 1-.5 1.5-.6l.7-.2v-.7l.2-1.3h2l.2 1.3v.7l.7.2c.5.1 1 .3 1.5.6l.6.3.5-.4 1.1-.8c.5.4 1 .9 1.4 1.4l-.8 1.1-.4.5.3.6c.3.5.5 1 .6 1.5l.2.7h.7l1.3.2c.1.3.1.7.1 1 0 .3 0 .7-.1 1l-1.3.2h-.7z"],"external":["M21 3v6h-1V4.7l-7.6 7.7-.8-.8L19.3 4H15V3h6zm-4 16.5c0 .3-.2.5-.5.5h-12c-.3 0-.5-.2-.5-.5v-12c0-.3.2-.5.5-.5H12V6H4.5C3.7 6 3 6.7 3 7.5v12c0 .8.7 1.5 1.5 1.5h12c.8 0 1.5-.7 1.5-1.5V12h-1v7.5z"]};
         function icon(name) {
@@ -35,7 +34,6 @@
         const labels = {ready:'Da spostare',moved:'Spostato',unchanged:'Già nella destinazione',skipped:'Non elaborato',missing_year:'Anno di riferimento mancante',changed:'Origini cambiate dopo il riepilogo',failed:'Errore: verifica necessaria'};
         function text(id,value){el(id).textContent=value;}
         function error(message){text('error',message||'');el('error').hidden=!message;}
-        function resetActions(){actions.forEach(a=>{if(a.value===moveAction)a.value='-1';});}
         function setPhase(n) {
             phase=n;
             ['choose','review','progress'].forEach((name,i)=>{el(name).hidden=i+1!==n;});
@@ -178,7 +176,7 @@
         dialog.addEventListener('cancel',e=>{if(running)e.preventDefault();});
         dialog.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>{if(!running){if(phase===3)window.location.reload();else dialog.close();}}));
         dialog.addEventListener('close',()=>{
-            requestSerial++;busy=false;clearTimeout(pollTimer);resetActions();
+            requestSerial++;busy=false;clearTimeout(pollTimer);
             document.body.classList.remove('dci-at-move-open');
             if(phase===3){window.location.reload();return;}
             if(opener)opener.focus();
@@ -192,21 +190,26 @@
             if(!ids.length||ids.length>50){error('Seleziona da 1 a 50 elementi nella tabella prima di procedere.');el('tree').querySelectorAll('input').forEach(i=>i.disabled=true);}
             el('search').focus();
         }
-        // Intercetta esclusivamente Applica delle azioni massive, mai il filtro della tabella.
-        for(const [id,name] of [['doaction','action'],['doaction2','action2']]){
-            const button=document.getElementById(id);
-            if(button)button.addEventListener('click',e=>{
-                const action=actions.find(a=>a.name===name);
-                if(!action||action.value!==moveAction)return;
-                e.preventDefault();e.stopImmediatePropagation();open(button);
-            },true);
+        // Comando autonomo: nessuna modifica alle azioni massive native.
+        function updateTrigger(){
+            const count=selectedPosts().length;
+            document.getElementById('dci-at-move-trigger-count').textContent=count;
+            trigger.disabled=count===0||count>50;
+            trigger.title=count===0?'Seleziona almeno un elemento':count>50?'Seleziona al massimo 50 elementi':'Sposta gli elementi selezionati';
+            trigger.setAttribute('aria-label','Sposta in un’altra sezione ('+count+' elementi selezionati)'+(count>50?', massimo 50':''));
         }
-        form.addEventListener('submit',e=>{
-            if(!actions.some(a=>a.value===moveAction))return;
-            const button=e.submitter;
-            if(button&&button.id!=='doaction'&&button.id!=='doaction2'){resetActions();return;}
-            e.preventDefault();open(button);
-        },true);
+        trigger.querySelector('.dci-at-move-trigger-icon').append(icon('move'));
+        trigger.addEventListener('click',()=>open(trigger));
+        form.addEventListener('change',e=>{
+            if(e.target.matches('input[type="checkbox"]'))requestAnimationFrame(updateTrigger);
+        });
+        // WordPress può aggiornare i checkbox in blocco o tramite clic con Shift.
+        form.addEventListener('click',e=>{
+            if(e.target.closest('input[type="checkbox"],label'))requestAnimationFrame(updateTrigger);
+        });
+        window.addEventListener('pageshow',updateTrigger);
+        updateTrigger();
+        trigger.hidden=false;
         // Sposta la dialog fuori dal form della lista: le radio non devono essere inviate.
         document.body.append(dialog);
     }

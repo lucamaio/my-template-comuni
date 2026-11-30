@@ -668,6 +668,72 @@ function dci_at_render_admin_category_filter($post_type, $which) {
     <?php
 }
 
+/** Limita le decorazioni alla sola lista amministrativa degli Elementi Trasparenza. */
+function dci_at_is_admin_document_list() {
+    $screen = function_exists('get_current_screen') ? get_current_screen() : null;
+    return $screen && $screen->base === 'edit' && $screen->post_type === 'elemento_trasparenza';
+}
+
+add_filter('display_post_states', 'dci_at_admin_document_state', 10, 2);
+function dci_at_admin_document_state($states, $post) {
+    if (!dci_at_is_admin_document_list() || $post->post_type !== 'elemento_trasparenza') {
+        return $states;
+    }
+    if ($post->post_status === 'draft') {
+        $states['draft'] = '<span class="dci-at-list-status is-draft">' . esc_html__('Bozza', 'design_comuni_italia') . '</span>';
+    } elseif ($post->post_status === 'publish') {
+        $states['dci_at_published'] = '<span class="dci-at-list-status is-published">' . esc_html__('Pubblicato', 'design_comuni_italia') . '</span>';
+    }
+    return $states;
+}
+
+/** Anteprima testuale Unicode della descrizione breve CMB2, senza HTML attivo. */
+function dci_at_admin_document_excerpt($value) {
+    if (!is_string($value) || $value === '') {
+        return '';
+    }
+    // Separa i blocchi HTML per non unire parole provenienti da paragrafi diversi.
+    $value = preg_replace('/<\/?(?:p|div|li|ul|ol|br|h[1-6]|blockquote)\b[^>]*>/i', ' ', $value);
+    $value = html_entity_decode(wp_strip_all_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $value = trim((string) preg_replace('/[\s\p{Z}]+/u', ' ', $value));
+    if ($value === '') {
+        return '';
+    }
+    if (function_exists('mb_strlen') && function_exists('mb_substr')) {
+        return mb_strlen($value, 'UTF-8') > 100 ? mb_substr($value, 0, 100, 'UTF-8') . '...' : $value;
+    }
+    if (preg_match_all('/./us', $value, $characters) > 100) {
+        return implode('', array_slice($characters[0], 0, 100)) . '...';
+    }
+    return $value;
+}
+
+/** Usa soltanto i post della pagina corrente, sfruttando la cache meta di WP_Query. */
+add_action('admin_footer', 'dci_at_admin_document_excerpt_data');
+function dci_at_admin_document_excerpt_data() {
+    if (!dci_at_is_admin_document_list()) {
+        return;
+    }
+    global $wp_query;
+    $posts = isset($wp_query->posts) ? $wp_query->posts : [];
+    $descriptions = [];
+    foreach ($posts as $post) {
+        if (!$post instanceof WP_Post || $post->post_type !== 'elemento_trasparenza'
+            || (!current_user_can('edit_post', $post->ID) && !current_user_can('read_post', $post->ID))) {
+            continue;
+        }
+        $preview = dci_at_admin_document_excerpt(get_post_meta($post->ID, '_dci_elemento_trasparenza_descrizione_breve', true));
+        if ($preview !== '') {
+            $descriptions[$post->ID] = $preview;
+        }
+    }
+    if ($descriptions) {
+        echo '<script type="application/json" id="dci-at-list-descriptions">' .
+            wp_json_encode((object) $descriptions, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) .
+            '</script>';
+    }
+}
+
 /** Carica il filtro avanzato esclusivamente nell'elenco Elementi Trasparenza. */
 function dci_at_enqueue_admin_category_filter($hook_suffix) {
     $screen = get_current_screen();

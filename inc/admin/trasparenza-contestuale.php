@@ -520,7 +520,6 @@ function dci_at_enqueue_admin_category_filter($hook_suffix) {
     }
 
     $assets = get_template_directory_uri() . '/inc/lib/cmb-field-select2-master';
-    wp_enqueue_style('dashicons');
     wp_enqueue_style('pw-select2', $assets . '/css/select2.min.css', [], '4.0.3');
     wp_enqueue_script('pw-select2', $assets . '/js/select2.min.js', ['jquery'], '4.0.3', true);
 
@@ -531,11 +530,46 @@ jQuery(function ($) {
         return;
     }
 
+    // Sottoinsieme delle icone SVG Bootstrap Italia già presenti in
+    // template-parts/common/sprites.php. Nessuna libreria aggiuntiva o CDN.
+    var iconPaths = {
+        "filter": [
+            "M4 12c.1.5-.3.9-.8 1H3c-.6 0-1-.4-1-1s.4-1 1-1c.5-.1.9.3 1 .8v.2zM3 4.5c-.5-.1-.9.3-1 .8v.2c-.1.5.3.9.8 1H3c.5.1.9-.3 1-.8v-.2c.1-.5-.3-.9-.8-1H3zm0 13c-.6 0-1 .4-1 1s.4 1 1 1 1-.4 1-1-.4-1-1-1zM6 5v1h16V5H6zm0 7.5h16v-1H6v1zM6 19h16v-1H6v1z"
+        ],
+        "root": [
+            "M21 2H3v4h1v16h16V6h1V2zm-2 19H5V6h14v15zm1-16H4V3h16v2z",
+            "M8 8h8v1H8z"
+        ],
+        "branch": [
+            "M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm1 12c.1.5-.3.9-.8 1H4c-.5.1-.9-.3-1-.8V6c-.1-.5.3-.9.8-1h5.8l1.7 1.7.3.3H20c.5-.1.9.3 1 .8V18zM4 8h16v1H4V8z"
+        ],
+        "leaf": [
+            "M14.7 2H6.5C5.7 2 5 2.7 5 3.5v17c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V6.3L14.7 2zm.3 1.7L17.3 6h-1.8c-.3 0-.5-.2-.5-.5V3.7zM17.5 21h-11c-.3 0-.5-.2-.5-.5v-17c0-.3.2-.5.5-.5H14v2.5c0 .8.7 1.5 1.5 1.5H18v13.5c0 .3-.2.5-.5.5zM8 9h8v1H8V9zm0 2h8v1H8v-1zm0 2h4v1H8v-1z"
+        ],
+        "hidden": [
+            "M15 12c0-.7-.3-1.4-.7-1.9l.4-1.1c.8.8 1.3 1.9 1.3 3 0 2.2-1.7 3.9-3.9 4l.4-1.1c1.4-.2 2.5-1.4 2.5-2.9zM3.1 12C4.8 8.6 8.2 6.5 12 6.5h.4l.4-.9H12c-4.1 0-7.9 2.3-9.8 6L2 12l.2.5c1.3 2.5 3.5 4.4 6.1 5.3l.3-.9C6.2 16 4.2 14.3 3.1 12zm18.7-.5c-1.3-2.5-3.5-4.4-6.1-5.3l-.3.9c2.4.9 4.4 2.6 5.5 4.9a9.88 9.88 0 01-8.9 5.5h-.4l-.4.9h.8c4.1 0 7.9-2.3 9.8-6l.2-.4-.2-.5zM11.5 9.1l.4-1.1C9.7 8.1 8 9.8 8 12c0 1.1.5 2.2 1.3 3l.4-1.1c-.4-.5-.7-1.2-.7-1.9 0-1.5 1.1-2.7 2.5-2.9zm3.1-5.7L8.5 20.3l.9.3 6.1-16.9-.9-.3z"
+        ],
+        "custom": [
+            "M12 7.5c-2.5 0-4.5 2-4.5 4.5s2 4.5 4.5 4.5 4.5-2 4.5-4.5-2-4.5-4.5-4.5zm0 8c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm9.8-1.6c.1-.6.2-1.3.2-1.9 0-.6-.1-1.3-.2-1.9l-2.1-.3c-.2-.6-.4-1.2-.7-1.7l1.3-1.7c-.7-1.1-1.6-2-2.7-2.7L15.9 5l-1.7-.7-.3-2.1L12 2l-1.9.2-.3 2.1-1.7.7-1.7-1.3c-1.1.7-2 1.6-2.7 2.7L5 8.1c-.3.5-.5 1.1-.7 1.7l-2.1.3c-.1.6-.2 1.3-.2 1.9 0 .6.1 1.3.2 1.9l2.1.3c.2.6.4 1.2.7 1.7l-1.3 1.7c.7 1.1 1.6 2 2.7 2.7L8.1 19l1.7.7.3 2.1 1.9.2 1.9-.2.3-2.1 1.7-.7 1.7 1.3c1.1-.7 2-1.6 2.7-2.7L19 15.9c.3-.5.5-1.1.7-1.7l2.1-.3zm-2.9-.7l-.2.7c-.1.5-.3 1-.6 1.5l-.3.6.4.5.8 1.1c-.4.5-.9 1-1.4 1.4l-1.1-.8-.5-.4-.6.3c-.5.3-1 .5-1.5.6l-.7.2v.7l-.2 1.3h-2l-.2-1.3v-.7l-.7-.2c-.5-.1-1-.3-1.5-.6l-.6-.3-.5.4-1.1.8c-.5-.4-1-.9-1.4-1.4l.8-1.1.4-.5-.3-.6c-.3-.5-.5-1-.6-1.5l-.2-.7h-.7L3.1 13c-.1-.3-.1-.7-.1-1 0-.3 0-.7.1-1l1.3-.2h.7l.2-.7c.1-.5.3-1 .6-1.5l.3-.6-.4-.5L5 6.4 6.4 5l1.1.8.5.4.6-.3c.5-.3 1-.5 1.5-.6l.7-.2v-.7l.2-1.3h2l.2 1.3v.7l.7.2c.5.1 1 .3 1.5.6l.6.3.5-.4 1.1-.8c.5.4 1 .9 1.4 1.4l-.8 1.1-.4.5.3.6c.3.5.5 1 .6 1.5l.2.7h.7l1.3.2c.1.3.1.7.1 1 0 .3 0 .7-.1 1l-1.3.2h-.7z"
+        ],
+        "external": [
+            "M21 3v6h-1V4.7l-7.6 7.7-.8-.8L19.3 4H15V3h6zm-4 16.5c0 .3-.2.5-.5.5h-12c-.3 0-.5-.2-.5-.5v-12c0-.3.2-.5.5-.5H12V6H4.5C3.7 6 3 6.7 3 7.5v12c0 .8.7 1.5 1.5 1.5h12c.8 0 1.5-.7 1.5-1.5V12h-1v7.5z"
+        ]
+    };
+
     function icon(name) {
-        return $('<span>', {
-            'class': 'dashicons dashicons-' + name,
-            'aria-hidden': 'true'
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'dci-at-filter-icon');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        (iconPaths[name] || []).forEach(function (data) {
+            var path = document.createElementNS(ns, 'path');
+            path.setAttribute('d', data);
+            svg.appendChild(path);
         });
+        return $(svg);
     }
 
     function renderCategory(item, selected) {
@@ -555,20 +589,21 @@ jQuery(function ($) {
             title: option.title
         });
         if (!selected) {
-            $row.css('padding-inline-start', ((level - 1) * 18) + 'px');
+            // Limita solo il rientro visivo sui display stretti, non i livelli.
+            $row[0].style.setProperty('--category-indent', ((level - 1) * 20) + 'px');
         }
 
         $row.toggleClass('is-hidden-category', !!hidden)
             .toggleClass('is-custom-category', !!custom)
             .toggleClass('has-external-link', !!external)
-            .append(icon(level === 1 ? 'category' : branch ? 'portfolio' : 'media-document'))
+            .append(icon(level === 1 ? 'root' : branch ? 'branch' : 'leaf'))
             .append($('<span>', { 'class': 'dci-at-filter-name' })
                 .text(option.getAttribute(selected ? 'data-path' : 'data-name')));
 
         var $states = $('<span>', { 'class': 'dci-at-filter-states' });
         [
             { label: hidden, icon: 'hidden', css: 'hidden-category' },
-            { label: custom, icon: 'admin-generic', css: 'custom-category' },
+            { label: custom, icon: 'custom', css: 'custom-category' },
             { label: external, icon: 'external', css: 'external-category' }
         ].forEach(function (state) {
             if (!state.label) {
@@ -586,6 +621,10 @@ jQuery(function ($) {
         return $row;
     }
 
+    $filter.on('select2:open.dciAtFilter', function () {
+        $('#select2-dci-at-list-term-results').closest('.select2-dropdown')
+            .addClass('dci-at-filter-dropdown');
+    });
     $filter.select2({
         width: 'resolve',
         templateResult: function (item) {

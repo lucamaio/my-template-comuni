@@ -5,6 +5,8 @@ on:
     paths:
       - 'inc/psr-auth-hardening.php'
       - 'inc/psr-login-security.php'
+      - 'inc/psr-captcha-upgrade.php'
+      - 'tests/psr-captcha-smoke.php'
       - 'tests/psr-auth-capacity-smoke.php'
       - 'tests/psr-otp-retry-smoke.php'
       - '.github/workflows/psr-auth-capacity.yml'
@@ -25,6 +27,11 @@ jobs:
       - run: |
           php -l inc/psr-auth-hardening.php
           php -l inc/psr-login-security.php
+          php -l inc/psr-captcha-upgrade.php
+          php -l tests/psr-captcha-smoke.php
+          for scenario in valid v1 zero wrong blank array token missing trap replay expired storage resolved oldzero otp reset logout get other disabled cli generate; do
+            php tests/psr-captcha-smoke.php "$scenario"
+          done
           php -l tests/psr-auth-capacity-smoke.php
           php tests/psr-auth-capacity-smoke.php
           php tests/psr-auth-capacity-smoke.php 16

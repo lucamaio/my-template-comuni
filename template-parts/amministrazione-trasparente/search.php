@@ -22,12 +22,11 @@ $at_search_order = isset($_GET['at_order']) && is_scalar($_GET['at_order'])
 $at_search_section = isset($_GET['at_section']) && is_scalar($_GET['at_section'])
     ? absint($_GET['at_section'])
     : 0;
-$at_requested_search_year = isset($_GET['at_year']) && is_scalar($_GET['at_year'])
-    ? absint($_GET['at_year'])
-    : 0;
+$at_raw_search_year = $_GET['at_year'] ?? '';
+$at_requested_search_year = dci_at_parse_year($at_raw_search_year);
 $at_search_year = $at_requested_search_year;
 $at_search_year_outside_public_range = false;
-$at_search_year_invalid = false;
+$at_search_year_invalid = dci_at_year_filter_requested($at_raw_search_year) && !$at_requested_search_year;
 $at_search_orders = [
     'data_desc'       => ['orderby' => 'date', 'order' => 'DESC'],
     'data_asc'        => ['orderby' => 'date', 'order' => 'ASC'],

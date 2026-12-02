@@ -80,8 +80,11 @@ function psr_login_captcha_enabled() {
 }
 function psr_login_captcha_native_login() {
     $script = basename((string) parse_url((string)($_SERVER['SCRIPT_NAME'] ?? ''), PHP_URL_PATH));
+    if ($script !== 'wp-login.php') { return false; }
+    // WordPress normalizza le azioni sconosciute a login prima di wp_signon().
+    if (function_exists('did_action') && did_action('login_form_login')) { return true; }
     $action = $_REQUEST['action'] ?? 'login';
-    return $script === 'wp-login.php' && is_string($action) && ($action === '' || $action === 'login');
+    return is_string($action) && ($action === '' || $action === 'login');
 }
 function psr_login_captcha_challenge($a, $b, $timestamp, $random) {
     $payload = implode(':', array((int)$a, (int)$b, (int)$timestamp, (string)$random));
@@ -152,8 +155,26 @@ function psr_login_captcha_check($user, $username = '', $password = '') {
     }
     return $user;
 }
-// Prima della verifica della password WordPress; l'OTP rimane obbligatorio.
-add_filter('authenticate', 'psr_login_captcha_check', 12, 3);
+/** Conserva il verdetto CAPTCHA per l'intera richiesta, anche se il core
+ * sostituisce un WP_Error con un WP_User in un filtro successivo. */
+function psr_login_captcha_gate($user) {
+    if (!psr_login_captcha_enabled() || !psr_login_captcha_native_login()
+        || strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST'
+        || (defined('WP_CLI') && WP_CLI)) { return $user; }
+    static $checked = false, $failure = null;
+    if (!$checked) {
+        $checked = true;
+        // Un solo consumo del token, anche con il modulo v2 opzionale.
+        remove_filter('authenticate', 'psr_login_captcha_check', 12);
+        remove_filter('authenticate', 'psr_captcha_v2_check', 12);
+        $result = function_exists('psr_captcha_v2_check')
+            ? psr_captcha_v2_check(null) : psr_login_captcha_check(null);
+        if (is_wp_error($result)) { $failure = $result; }
+    }
+    return is_wp_error($failure) ? $failure : $user;
+}
+add_filter('authenticate', 'psr_login_captcha_gate', 11, 1);
+add_filter('wp_authenticate_user', 'psr_login_captcha_gate', PHP_INT_MAX, 1);
 
 add_filter('login_headerurl', static function () { return home_url('/'); });
 
@@ -258,7 +279,7 @@ function psr_login_auth_precheck($user, $username, $password) {
     if (defined('WP_CLI') && WP_CLI) { return $user; }
     $access=psr_login_access_error();
     if (is_wp_error($access)) { return $access; }
-    // Prima esegui CAPTCHA (priority 12): i bot non causano lookup account se sbagliano.
+    // Prima esegui CAPTCHA (priority 11): i bot non causano lookup account se sbagliano.
     if (is_wp_error($user)) { return $user; }
     $ip = psr_login_ip();
     $username = is_string($username) ? $username : '';
@@ -804,6 +825,8 @@ function psr_login_reusable_pending($user, $stamp) {
 function psr_login_start_otp($user, $username, $password) {
     $error = psr_login_access_error();
     if (is_wp_error($error)) { return $error; }
+    $user = psr_login_captcha_gate($user);
+    if (is_wp_error($user)) { return $user; }
     if (!psr_login_requires_otp($user) || (defined('WP_CLI') && WP_CLI)) { return $user; }
     if (psr_account_rate_blocked(psr_login_ip(), $user->user_login) > 0) {
         return new WP_Error('psr_login_account_limited', 'Accesso temporaneamente bloccato per motivi di sicurezza a causa dei troppi tentativi. Attendi alcuni minuti e riprova.');

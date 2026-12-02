@@ -20,7 +20,7 @@ $order = ($args['orderby'] === 'title' ? 'alfabetico_' : 'data_') . strtolower($
 $selected_year = $args['dci_at_year'];
 $public_start_year = dci_at_public_start_year();
 $show_archive = dci_at_section_shows_archive($args);
-$has_active_content_filters = trim($query) !== '' || $selected_year > 0;
+$has_active_content_filters = trim($query) !== '' || $selected_year > 0 || !empty($args['dci_at_invalid_year']);
 
 $archive_posts = array();
 $archive_found_posts = 0;

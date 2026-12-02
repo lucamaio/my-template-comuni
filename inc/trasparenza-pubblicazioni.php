@@ -91,6 +91,94 @@ function dci_at_can_read_result($post) {
         && dci_members_can_user_view_post(get_current_user_id(), $post->ID);
 }
 
+/**
+ * A hidden menu category is not an access restriction. A published document
+ * remains directly readable if any assigned category explicitly retains it.
+ * Membership restrictions and the archive capability remain independent.
+ */
+function dci_at_can_access_single_publication(WP_Post $post) {
+    if ($post->post_type !== 'elemento_trasparenza'
+        || !dci_members_can_user_view_post(get_current_user_id(), $post->ID)) {
+        return false;
+    }
+    if ($post->post_status !== 'publish' || post_password_required($post)) {
+        return false;
+    }
+    if (dci_user_can_view_trasparenza_archive()
+        || $post->post_date >= dci_at_public_start_year() . '-01-01 00:00:00'
+        || in_array(get_post_meta($post->ID, DCI_AT_POST_KEEP, true), ['1', 'on'], true)) {
+        return true;
+    }
+    $terms = get_the_terms($post->ID, 'tipi_cat_amm_trasp');
+    foreach (is_array($terms) ? $terms : [] as $term) {
+        if (dci_at_section_flag($term, DCI_AT_SECTION_KEEP)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+add_action('template_redirect', 'dci_at_guard_single_publication', 0);
+function dci_at_guard_single_publication() {
+    if (!is_singular('elemento_trasparenza')) {
+        return;
+    }
+    $post = get_queried_object();
+    if (!$post instanceof WP_Post) {
+        return;
+    }
+    // Preserve native editorial previews, not ordinary public permalinks.
+    if (is_preview() && is_user_logged_in() && current_user_can('edit_post', $post->ID)) {
+        nocache_headers();
+        return;
+    }
+    if (dci_at_can_access_single_publication($post)) {
+        if (is_user_logged_in() || $post->post_password !== '') {
+            nocache_headers();
+        }
+        return;
+    }
+    // Do not emit the original template or its automatic attachment redirect.
+    nocache_headers();
+    wp_die(esc_html__('Contenuto non disponibile.', 'design_comuni_italia'), '', ['response' => 404]);
+}
+
+/**
+ * Members content restrictions: evaluate only the non-hierarchical standard
+ * transparency posts with explicit restriction metadata, not every publication.
+ * Reuse the actual plugin's permission decision rather than matching roles in SQL.
+ */
+function dci_at_members_denied_ids() {
+    if (!function_exists('members_can_user_view_post')) {
+        return [];
+    }
+    global $wpdb;
+    static $memo = [];
+    $user_id = get_current_user_id();
+    $key = $user_id . '|' . wp_cache_get_last_changed('posts');
+    if (!array_key_exists($key, $memo)) {
+        $ids = $wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT p.ID FROM {$wpdb->postmeta} pm
+             INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+             WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status = %s",
+            '_members_access_role', 'elemento_trasparenza', 'publish'
+        ));
+        $denied = [];
+        foreach ($ids as $id) {
+            if (!dci_members_can_user_view_post($user_id, (int) $id)) {
+                $denied[] = (int) $id;
+            }
+        }
+        $memo[$key] = $denied;
+    }
+    return $memo[$key];
+}
+
+/** Empty and zero are the explicit "all years" choices. */
+function dci_at_year_filter_requested($value) {
+    return !in_array($value, ['', '0', 0, null], true);
+}
+
 function dci_at_section_order($order) {
     $orders = [
         'data_desc'       => ['orderby' => 'date', 'order' => 'DESC'],
@@ -143,7 +231,7 @@ function dci_at_query_years($args) {
         'dci_at_list_years' => true,
     ]));
 
-    return $query->posts;
+    return array_map('intval', $query->posts);
 }
 
 function dci_at_section_years(WP_Term $term) {
@@ -169,8 +257,10 @@ function dci_at_selected_section_year(WP_Term $term, $value) {
 }
 
 function dci_at_section_request_args(WP_Term $term) {
-    $year = dci_at_selected_section_year($term, $_GET['anno'] ?? '');
+    $raw_year = $_GET['anno'] ?? '';
+    $year = dci_at_selected_section_year($term, $raw_year);
     $args = dci_at_section_query_args($term, $year);
+    $args['dci_at_invalid_year'] = dci_at_year_filter_requested($raw_year) && !$year;
     $args['s'] = isset($_GET['search']) && is_string($_GET['search']) ? dci_removeslashes($_GET['search']) : '';
     $args['posts_per_page'] = dci_sanitize_posts_per_page($_GET['max_posts'] ?? 10, 10, 50);
     $args['dci_at_sort_year'] = $args['dci_at_reference_year'];
@@ -232,6 +322,16 @@ function dci_at_publication_clauses($clauses, WP_Query $query) {
     }
 
     $posts = $wpdb->posts;
+    if ($query->get('dci_at_invalid_year')) {
+        $clauses['where'] .= ' AND 1=0';
+    }
+    $types = (array) $query->get('post_type');
+    if (array_intersect(['elemento_trasparenza', 'any'], $types)) {
+        $denied_ids = dci_at_members_denied_ids();
+        if ($denied_ids) {
+            $clauses['where'] .= " AND {$posts}.ID NOT IN (" . implode(',', $denied_ids) . ')';
+        }
+    }
     $search_section = (int) $query->get('dci_at_search_section');
     if ($search_section) {
         $matches = "({$posts}.post_type = 'elemento_trasparenza' AND " . dci_at_assigned_to_terms_sql([$search_section]) . ')';
@@ -292,7 +392,7 @@ function dci_at_publication_clauses($clauses, WP_Query $query) {
         $clauses['groupby'] = '';
         $clauses['orderby'] = 'dci_at_year DESC';
     } elseif ($query->get('dci_at_sort_year')) {
-        $clauses['orderby'] = "$year_sql DESC, " . $clauses['orderby'];
+        $clauses['orderby'] = "$year_sql DESC" . (!empty($clauses['orderby']) ? ', ' . $clauses['orderby'] : '');
         if (!is_array($query->get('orderby'))) {
             $clauses['orderby'] .= ", {$posts}.ID DESC";
         }
@@ -325,7 +425,8 @@ function dci_at_custom_sections_sql($sections) {
 
 /** Lo storico autorizzato condivide la paginazione con l'elenco pubblico. */
 function dci_at_section_shows_archive($args) {
-    return !$args['dci_at_section_keeps_all'] && !$args['dci_at_year'] && dci_user_can_view_trasparenza_archive();
+    return empty($args['dci_at_invalid_year']) && !$args['dci_at_section_keeps_all']
+        && !$args['dci_at_year'] && dci_user_can_view_trasparenza_archive();
 }
 
 function dci_at_open_year_group($post, &$previous_year) {
@@ -363,7 +464,7 @@ function dci_at_enqueue_year_group_style() {
 
 /** Invalida anche gli elenchi letti direttamente dai metadati, fuori da save_post. */
 function dci_at_publication_meta_changed($meta_id, $object_id, $key) {
-    if (in_array($key, [DCI_AT_POST_KEEP, DCI_AT_POST_REFERENCE_YEAR, DCI_AT_SECTION_KEEP, DCI_AT_SECTION_REFERENCE_YEAR], true)) {
+    if (in_array($key, [DCI_AT_POST_KEEP, DCI_AT_POST_REFERENCE_YEAR, DCI_AT_SECTION_KEEP, DCI_AT_SECTION_REFERENCE_YEAR, '_members_access_role'], true)) {
         wp_cache_set('last_changed', microtime(), 'posts');
         dci_bump_async_template_parts_cache_version();
     }

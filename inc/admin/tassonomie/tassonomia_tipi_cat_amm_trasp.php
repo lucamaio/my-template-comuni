@@ -721,6 +721,8 @@ function dci_render_tipi_cat_amm_trasp_admin_filters() {
 			<?php } ?>
 		</nav>
 
+		<?php if ( function_exists( 'dci_at_render_existing_term_lookup' ) ) { dci_at_render_existing_term_lookup(); } ?>
+
 		<?php if ( $can_reset ) { ?>
 			<details class="dci-at-term-maintenance">
 				<summary><?php esc_html_e( 'Manutenzione delle categorie', 'design_comuni_italia' ); ?></summary>

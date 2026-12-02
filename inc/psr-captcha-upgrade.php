@@ -21,7 +21,7 @@ function psr_captcha_v2_form() {
         $a = random_int(7, 17);
         $b = random_int(2, 9);
         $subtract = random_int(0, 1) === 1;
-        if ($subtract && $b > $a) { $a = $b + 2; }
+        if ($subtract && $b >= $a) { $a = $b + 2; }
         $nonce = bin2hex(random_bytes(16));
         $token = psr_captcha_v2_token($subtract ? $a - $b : $a + $b, $nonce, time());
     } catch (Throwable $e) {

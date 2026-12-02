@@ -1,0 +1,77 @@
+name: PSR - pubblicazioni Trasparenza (WordPress isolato)
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/psr-trasparenza-publications.yml'
+      - 'functions.php'
+      - 'inc/activationTrasparenza.php'
+      - 'inc/trasparenza-*.php'
+      - 'inc/admin/trasparenza-*.php'
+      - 'inc/admin/tassonomie/tassonomia_tipi_cat_amm_trasp.php'
+      - 'inc/admin/tipologie/tipologia_elemento_trasparenza.php'
+      - 'inc/load_more.php'
+      - 'taxonomy-categorie_trasparenza.php'
+      - 'template-parts/amministrazione-trasparente/**'
+      - 'template-parts/bandi-di-gara/**'
+      - 'tests/psr-trasparenza-publications-smoke.php'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: WordPress + MySQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: wordpress
+          MYSQL_USER: wp
+          MYSQL_PASSWORD: wp
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli,mbstring,curl,zip,sodium
+          coverage: none
+      - name: Syntax checks
+        run: |
+          set -euo pipefail
+          php -l functions.php
+          php -l taxonomy-categorie_trasparenza.php
+          php -l inc/activationTrasparenza.php
+          php -l inc/load_more.php
+          php -l tests/psr-trasparenza-publications-smoke.php
+          find inc -maxdepth 1 -name 'trasparenza*.php' -print0 | xargs -0 -r -n1 php -l
+          find inc/admin template-parts/amministrazione-trasparente template-parts/bandi-di-gara -name '*.php' -print0 | xargs -0 -r -n1 php -l
+          for script in inc/admin-js/trasparenza-*.js inc/admin-js/elemento_trasparenza.js; do node --check "$script"; done
+      - name: Install fresh WordPress without any production data
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar -o /tmp/wp-cli.phar
+          php /tmp/wp-cli.phar core download --path=/tmp/psr-at-wordpress --skip-content
+          php /tmp/wp-cli.phar config create --path=/tmp/psr-at-wordpress --dbname=wordpress --dbuser=wp --dbpass=wp --dbhost=127.0.0.1:3306
+          php /tmp/wp-cli.phar core install --path=/tmp/psr-at-wordpress --url=http://localhost --title=PSR-AT-Test --admin_user=ci_admin --admin_password=ci_dummy_password_only --admin_email=ci@example.invalid
+          ln -s "$GITHUB_WORKSPACE" /tmp/psr-at-wordpress/wp-content/themes/psr-theme-wordpress
+          php /tmp/wp-cli.phar theme activate psr-theme-wordpress --path=/tmp/psr-at-wordpress
+          php /tmp/wp-cli.phar core version --path=/tmp/psr-at-wordpress
+      - name: Exercise publication rules, permissions, annuality and pagination
+        run: |
+          set -euo pipefail
+          php /tmp/wp-cli.phar eval-file "$GITHUB_WORKSPACE/tests/psr-trasparenza-publications-smoke.php" --path=/tmp/psr-at-wordpress
